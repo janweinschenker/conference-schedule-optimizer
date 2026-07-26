@@ -1,0 +1,39 @@
+spring:
+  application:
+    name: conference-schedule-optimizer
+
+  # Azure SQL Edge (Microsoft SQL Server engine) datasource.
+  # Defaults target a locally dockerized mcr.microsoft.com/azure-sql-edge container.
+  datasource:
+    url: ${DB_URL:jdbc:sqlserver://localhost:1433;databaseName=master;encrypt=true;trustServerCertificate=true}
+    username: ${DB_USERNAME:sa}
+    password: ${DB_PASSWORD}
+    driver-class-name: com.microsoft.sqlserver.jdbc.SQLServerDriver
+
+  jpa:
+    # Flyway is the single source of truth for the schema; Hibernate must not touch DDL.
+    hibernate:
+      ddl-auto: none
+    # Avoid lazy-loading outside the transaction (TalkEntity.timeslot is LAZY).
+    open-in-view: false
+    properties:
+      hibernate:
+        # Explicit dialect so bootstrap does not depend on a live JDBC connection
+        # (Azure SQL Edge runs the SQL Server engine).
+        dialect: org.hibernate.dialect.SQLServerDialect
+        # Resolve unqualified entity tables against the [conference] schema at runtime.
+        default_schema: conference
+
+  # Flyway reuses the primary datasource above.
+  # It creates and owns the [conference] schema and keeps its
+  # flyway_schema_history table in that schema.
+  flyway:
+    enabled: true
+    user: ${FLYWAY_USER}
+    password: ${FLYWAY_PASSWORD}
+    url: ${FLYWAY_URL}
+    schemas:
+      - conference
+    default-schema: conference
+    locations:
+      - classpath:db/migration

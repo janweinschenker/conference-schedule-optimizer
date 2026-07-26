@@ -1,0 +1,65 @@
+openapi: 3.0.3
+info:
+  title: Conference Schedule Optimizer API
+  description: API for optimizing conference talk schedules.
+  version: 0.0.1
+servers:
+  - url: /api/v1
+tags:
+  - name: schedule
+    description: Conference schedule operations
+paths:
+  /schedules/{id}:
+    get:
+      tags:
+        - schedule
+      summary: Get a conference schedule by id
+      operationId: getSchedule
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The requested schedule
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Schedule'
+        '404':
+          description: Schedule not found
+components:
+  schemas:
+    Schedule:
+      type: object
+      required:
+        - id
+        - talks
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        talks:
+          type: array
+          items:
+            $ref: '#/components/schemas/Talk'
+    Talk:
+      type: object
+      required:
+        - id
+        - title
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        speaker:
+          type: string
+        room:
+          type: string
+        startTime:
+          type: string
+          format: date-time
