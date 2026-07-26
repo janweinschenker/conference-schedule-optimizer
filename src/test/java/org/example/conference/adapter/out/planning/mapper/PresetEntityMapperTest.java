@@ -70,7 +70,7 @@ class PresetEntityMapperTest {
         // given
         final TalkPreset preset = new TalkPreset(
                 3L, Duration.ofMinutes(45), "Reactive Java", "Speaker 3",
-                true, true, null, null, null, null);
+                true, true, 42, null, null, null, null);
 
         // when
         final TalkPresetEntity entity = sut.toEntity(preset);
@@ -82,6 +82,7 @@ class PresetEntityMapperTest {
         assertThat(entity.getSpeaker()).isEqualTo("Speaker 3");
         assertThat(entity.isBeamerRequired()).isTrue();
         assertThat(entity.isFlipchartRequired()).isTrue();
+        assertThat(entity.getFavorites()).isEqualTo(42);
     }
 
     @Test
@@ -95,6 +96,7 @@ class PresetEntityMapperTest {
         entity.setSpeaker("Speaker 3");
         entity.setBeamerRequired(true);
         entity.setFlipchartRequired(false);
+        entity.setFavorites(37);
 
         // when
         final TalkPreset preset = sut.toDomain(entity);
@@ -105,5 +107,6 @@ class PresetEntityMapperTest {
         assertThat(preset.title()).isEqualTo("Reactive Java");
         assertThat(preset.beamerRequired()).isTrue();
         assertThat(preset.flipchartRequired()).isFalse();
+        assertThat(preset.favorites()).isEqualTo(37);
     }
 }

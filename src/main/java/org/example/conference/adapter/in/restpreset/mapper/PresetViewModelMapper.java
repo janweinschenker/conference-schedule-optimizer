@@ -53,6 +53,7 @@ public interface PresetViewModelMapper {
                 request.getSpeaker(),
                 Boolean.TRUE.equals(request.getBeamerRequired()),
                 Boolean.TRUE.equals(request.getFlipchartRequired()),
+                request.getFavorites() == null ? 0 : request.getFavorites(),
                 null, null, null, null);
     }
 

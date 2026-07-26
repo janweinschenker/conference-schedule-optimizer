@@ -14,7 +14,6 @@ public interface PresetMapper {
 
     PresetMapper INSTANCE = Mappers.getMapper(PresetMapper.class);
 
-    @Mapping(target = "favorites", ignore = true)
     @Mapping(target = "planningSolution", ignore = true)
     @Mapping(target = "timeslot", ignore = true)
     @Mapping(target = "score", ignore = true)

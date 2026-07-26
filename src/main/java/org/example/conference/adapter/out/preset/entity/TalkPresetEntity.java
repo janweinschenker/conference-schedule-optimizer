@@ -26,4 +26,5 @@ public class TalkPresetEntity extends BaseEntity {
     private String speaker;
     private boolean beamerRequired;
     private boolean flipchartRequired;
+    private int favorites;
 }
