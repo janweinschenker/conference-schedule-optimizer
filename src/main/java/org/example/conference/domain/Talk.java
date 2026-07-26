@@ -2,6 +2,7 @@ package org.example.conference.domain;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 
 /**
  *
@@ -13,6 +14,8 @@ import java.time.Instant;
  * @param flipchartRequired is a flipchart required?
  * @param favorites         how many attendees favorited this talk?
  * @param timeslot          the timeslot that was assigned to this talk by the optimizer
+ * @param score             the score contribution of this talk (its indictment), or {@code null} if not yet solved
+ * @param constraintMatches the constraint matches this talk is involved in, explaining its placement
  */
 public record Talk(
         long id,
@@ -27,5 +30,7 @@ public record Talk(
         Instant created,
         Instant updated,
         String createdBy,
-        String updatedBy) {
+        String updatedBy,
+        Score score,
+        List<ConstraintMatch> constraintMatches) {
 }

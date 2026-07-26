@@ -1,10 +1,13 @@
-package org.example.conference.adapter.out.persistence.entity;
+package org.example.conference.adapter.out.planning.entity;
 
 import jakarta.persistence.*;
 import lombok.*;
+import org.example.conference.infrastructure.persistence.BaseEntity;
 import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
 
 @Table(name = "talk", schema = "conference")
 @Entity
@@ -27,6 +30,10 @@ public class TalkEntity extends BaseEntity {
     private boolean flipchartRequired;
     private int favorites;
 
+    private Integer hardScore;
+    private Integer softScore;
+    private Boolean feasible;
+
     @OneToOne(fetch = FetchType.LAZY, cascade = CascadeType.ALL)
     @JoinColumn(name = "timeslot_id", unique = true)
     private TimeslotEntity timeslot;
@@ -34,4 +41,8 @@ public class TalkEntity extends BaseEntity {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "planning_solution_id")
     private PlanningSolutionEntity planningSolution;
+
+    @Builder.Default
+    @OneToMany(mappedBy = "talk", cascade = CascadeType.ALL, orphanRemoval = true)
+    private List<ConstraintMatchEntity> constraintMatches = new ArrayList<>();
 }

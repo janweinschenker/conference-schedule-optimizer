@@ -1,6 +1,6 @@
-package org.example.conference.adapter.out.persistence;
+package org.example.conference.adapter.out.planning;
 
-import org.example.conference.adapter.out.persistence.entity.TalkEntity;
+import org.example.conference.adapter.out.planning.entity.TalkEntity;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 

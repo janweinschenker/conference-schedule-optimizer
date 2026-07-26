@@ -1,4 +1,4 @@
-package org.example.conference.adapter.out.persistence.entity;
+package org.example.conference.infrastructure.persistence;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.EntityListeners;

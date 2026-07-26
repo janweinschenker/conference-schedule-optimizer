@@ -1,7 +1,8 @@
-package org.example.conference.adapter.out.persistence.entity;
+package org.example.conference.adapter.out.planning.entity;
 
 import jakarta.persistence.*;
 import lombok.*;
+import org.example.conference.infrastructure.persistence.BaseEntity;
 import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 
 import java.time.LocalTime;

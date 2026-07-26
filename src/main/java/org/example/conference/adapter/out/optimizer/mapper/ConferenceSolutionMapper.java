@@ -1,0 +1,170 @@
+package org.example.conference.adapter.out.optimizer.mapper;
+
+import ai.timefold.solver.core.api.score.ScoreExplanation;
+import ai.timefold.solver.core.api.score.buildin.hardsoft.HardSoftScore;
+import ai.timefold.solver.core.api.score.constraint.ConstraintMatchTotal;
+import ai.timefold.solver.core.api.score.constraint.Indictment;
+import org.example.conference.adapter.out.optimizer.solver.ConferenceSolution;
+import org.example.conference.adapter.out.optimizer.solver.SolverTimeslot;
+import org.example.conference.adapter.out.optimizer.solver.TalkAssignment;
+import org.example.conference.domain.ConstraintMatch;
+import org.example.conference.domain.PlanningSolution;
+import org.example.conference.domain.Score;
+import org.example.conference.domain.Talk;
+import org.example.conference.domain.Timeslot;
+
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+
+/**
+ * Maps between the framework-free domain model and the Timefold solver model.
+ * <p>
+ * Kept as a plain hand-written mapper (instead of MapStruct) because the domain records carry
+ * bidirectional back-references that would otherwise map cyclically; here we only translate the
+ * fields the solver needs and re-attach the chosen timeslot plus the score explanation afterwards.
+ */
+public final class ConferenceSolutionMapper {
+
+    private static final Comparator<ConstraintMatch> BY_CONSTRAINT_NAME =
+            Comparator.comparing(ConstraintMatch::constraintName);
+
+    private ConferenceSolutionMapper() {
+    }
+
+    public static ConferenceSolution toSolver(final PlanningSolution domain) {
+        final List<SolverTimeslot> timeslots = domain.timeslots().stream()
+                .map(ConferenceSolutionMapper::toSolverTimeslot)
+                .toList();
+
+        final List<TalkAssignment> talks = domain.talks().stream()
+                .map(ConferenceSolutionMapper::toTalkAssignment)
+                .toList();
+
+        return new ConferenceSolution(talks, timeslots);
+    }
+
+    /**
+     * Rebuilds a domain {@link PlanningSolution} from the solved model, re-attaching each talk's
+     * chosen timeslot and the score explanation while preserving all original (audit and
+     * descriptive) fields.
+     *
+     * @param solved      the solved solver model
+     * @param original    the original (unsolved) domain solution, used to preserve untouched fields
+     * @param explanation the Timefold score explanation (overall score, per-constraint totals, per-talk indictments)
+     */
+    public static PlanningSolution toDomain(final ConferenceSolution solved,
+                                            final PlanningSolution original,
+                                            final ScoreExplanation<ConferenceSolution, HardSoftScore> explanation) {
+        final Map<Long, Talk> originalTalks = original.talks().stream()
+                .collect(Collectors.toMap(Talk::id, Function.identity()));
+        final Map<Long, Timeslot> originalTimeslots = original.timeslots().stream()
+                .collect(Collectors.toMap(Timeslot::id, Function.identity()));
+        final Map<Object, Indictment<HardSoftScore>> indictments = explanation.getIndictmentMap();
+
+        final List<Talk> assignedTalks = solved.getTalks().stream()
+                .map(assignment -> toExplainedTalk(assignment, originalTalks, originalTimeslots, indictments))
+                .toList();
+
+        final Score solutionScore = toScore(explanation.getScore());
+        final List<ConstraintMatch> solutionMatches = explanation.getConstraintMatchTotalMap().values().stream()
+                .map(ConferenceSolutionMapper::toConstraintMatch)
+                .sorted(BY_CONSTRAINT_NAME)
+                .toList();
+
+        return new PlanningSolution(
+                original.id(),
+                original.timeslots(),
+                assignedTalks,
+                original.created(),
+                original.updated(),
+                original.createdBy(),
+                original.updatedBy(),
+                solutionScore,
+                solutionMatches);
+    }
+
+    private static Talk toExplainedTalk(final TalkAssignment assignment,
+                                        final Map<Long, Talk> originalTalks,
+                                        final Map<Long, Timeslot> originalTimeslots,
+                                        final Map<Object, Indictment<HardSoftScore>> indictments) {
+        final Timeslot assignedTimeslot = assignment.getTimeslot() == null
+                ? null
+                : originalTimeslots.get(assignment.getTimeslot().getId());
+
+        final Indictment<HardSoftScore> indictment = indictments.get(assignment);
+        final Score score = indictment == null
+                ? new Score(0, 0, true)
+                : toScore(indictment.getScore());
+        final List<ConstraintMatch> matches = indictment == null
+                ? List.of()
+                : indictment.getConstraintMatchSet().stream()
+                        .map(ConferenceSolutionMapper::toConstraintMatch)
+                        .sorted(BY_CONSTRAINT_NAME)
+                        .toList();
+
+        return withExplanation(originalTalks.get(assignment.getId()), assignedTimeslot, score, matches);
+    }
+
+    private static SolverTimeslot toSolverTimeslot(final Timeslot timeslot) {
+        return new SolverTimeslot(
+                timeslot.id(),
+                timeslot.room(),
+                timeslot.start(),
+                timeslot.end(),
+                timeslot.seats(),
+                timeslot.beamerAvailable(),
+                timeslot.flipchartAvailable());
+    }
+
+    private static TalkAssignment toTalkAssignment(final Talk talk) {
+        return new TalkAssignment(
+                talk.id(),
+                talk.title(),
+                talk.beamerRequired(),
+                talk.flipchartRequired(),
+                talk.favorites(),
+                null);
+    }
+
+    private static Talk withExplanation(final Talk talk, final Timeslot timeslot,
+                                        final Score score, final List<ConstraintMatch> matches) {
+        return new Talk(
+                talk.id(),
+                talk.duration(),
+                talk.title(),
+                talk.speaker(),
+                talk.beamerRequired(),
+                talk.flipchartRequired(),
+                talk.favorites(),
+                talk.planningSolution(),
+                timeslot,
+                talk.created(),
+                talk.updated(),
+                talk.createdBy(),
+                talk.updatedBy(),
+                score,
+                matches);
+    }
+
+    private static Score toScore(final HardSoftScore score) {
+        return new Score(score.hardScore(), score.softScore(), score.isFeasible());
+    }
+
+    private static ConstraintMatch toConstraintMatch(
+            final ai.timefold.solver.core.api.score.constraint.ConstraintMatch<HardSoftScore> match) {
+        return new ConstraintMatch(
+                match.getConstraintName(),
+                match.getScore().hardScore(),
+                match.getScore().softScore());
+    }
+
+    private static ConstraintMatch toConstraintMatch(final ConstraintMatchTotal<HardSoftScore> total) {
+        return new ConstraintMatch(
+                total.getConstraintName(),
+                total.getScore().hardScore(),
+                total.getScore().softScore());
+    }
+}

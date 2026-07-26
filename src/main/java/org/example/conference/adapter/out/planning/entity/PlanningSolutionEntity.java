@@ -1,7 +1,8 @@
-package org.example.conference.adapter.out.persistence.entity;
+package org.example.conference.adapter.out.planning.entity;
 
 import jakarta.persistence.*;
 import lombok.*;
+import org.example.conference.infrastructure.persistence.BaseEntity;
 import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 
 import java.util.ArrayList;
@@ -21,6 +22,10 @@ public class PlanningSolutionEntity extends BaseEntity {
     @SequenceGenerator(name = "planningSolutionSeq", sequenceName = "conference.planning_solution_seq", allocationSize = 50)
     private Long id;
 
+    private Integer hardScore;
+    private Integer softScore;
+    private Boolean feasible;
+
     @Builder.Default
     @OneToMany(mappedBy = "planningSolution", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<TalkEntity> talks = new ArrayList<>();
@@ -28,4 +33,8 @@ public class PlanningSolutionEntity extends BaseEntity {
     @Builder.Default
     @OneToMany(mappedBy = "planningSolution", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<TimeslotEntity> timeslots = new ArrayList<>();
+
+    @Builder.Default
+    @OneToMany(mappedBy = "planningSolution", cascade = CascadeType.ALL, orphanRemoval = true)
+    private List<ConstraintMatchEntity> constraintMatches = new ArrayList<>();
 }
