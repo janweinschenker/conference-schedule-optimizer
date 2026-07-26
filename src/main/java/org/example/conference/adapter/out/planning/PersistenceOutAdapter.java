@@ -59,11 +59,11 @@ public class PersistenceOutAdapter implements PersistenceOutPort {
      */
     private PlanningSolutionEntity toNewEntity(final PlanningSolution solution) {
         final PlanningSolutionEntity entity = new PlanningSolutionEntity();
-        applyScore(entity, solution.score());
+        applyScore(entity, solution.getScore());
         entity.setConstraintMatches(toSolutionConstraintMatches(solution, entity));
 
         final Map<Long, TimeslotEntity> timeslotsById = new LinkedHashMap<>();
-        for (final Timeslot timeslot : solution.timeslots()) {
+        for (final Timeslot timeslot : solution.getTimeslots()) {
             final TimeslotEntity timeslotEntity = TalkEntityMapper.INSTANCE.toEntity(timeslot);
             timeslotEntity.setPlanningSolution(entity);
             timeslotsById.put(timeslot.id(), timeslotEntity);
@@ -71,7 +71,7 @@ public class PersistenceOutAdapter implements PersistenceOutPort {
         entity.setTimeslots(new ArrayList<>(timeslotsById.values()));
 
         final List<TalkEntity> talkEntities = new ArrayList<>();
-        for (final Talk talk : solution.talks()) {
+        for (final Talk talk : solution.getTalks()) {
             final TalkEntity talkEntity = TalkEntityMapper.INSTANCE.toEntity(talk);
             talkEntity.setPlanningSolution(entity);
             talkEntity.setTimeslot(talk.timeslot() == null
@@ -86,11 +86,11 @@ public class PersistenceOutAdapter implements PersistenceOutPort {
 
     private List<ConstraintMatchEntity> toSolutionConstraintMatches(final PlanningSolution solution,
                                                                     final PlanningSolutionEntity entity) {
-        if (solution.constraintMatches() == null) {
+        if (solution.getConstraintMatches() == null) {
             return new ArrayList<>();
         }
         final List<ConstraintMatchEntity> matches = new ArrayList<>();
-        solution.constraintMatches().forEach(match -> {
+        solution.getConstraintMatches().forEach(match -> {
             final ConstraintMatchEntity matchEntity = TalkEntityMapper.INSTANCE.toEntity(match);
             matchEntity.setPlanningSolution(entity);
             matches.add(matchEntity);

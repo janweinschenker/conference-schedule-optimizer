@@ -1,7 +1,7 @@
 package org.example.conference.adapter.in.restplanning;
 
 import org.example.conference.api.model.PlanningSolutionViewModel;
-import org.example.conference.application.port.in.GetLatestPlanningSolutionInPort;
+import org.example.conference.application.port.in.PersistenceInPort;
 import org.example.conference.domain.*;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -25,7 +25,7 @@ import static org.mockito.Mockito.when;
 class PlanningSolutionRestInAdapterTest {
 
     @Mock
-    private GetLatestPlanningSolutionInPort getLatestPlanningSolutionUseCase;
+    private PersistenceInPort getLatestPlanningSolutionUseCase;
 
     @InjectMocks
     private PlanningSolutionRestInAdapter sut;

@@ -19,7 +19,7 @@ public class TimeslotEntity extends BaseEntity {
     @Id
     @GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "timeslotSeq")
     @SequenceGenerator(name = "timeslotSeq", sequenceName = "conference.timeslot_seq", allocationSize = 50)
-    long id;
+    Long id;
     String room;
     @Column(name = "start_time")
     LocalTime start;

@@ -24,7 +24,7 @@ public class ConstraintMatchEntity extends BaseEntity {
     @Id
     @GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "constraintMatchSeq")
     @SequenceGenerator(name = "constraintMatchSeq", sequenceName = "conference.constraint_match_seq", allocationSize = 50)
-    private long id;
+    private Long id;
 
     private String constraintName;
     private int hardScore;

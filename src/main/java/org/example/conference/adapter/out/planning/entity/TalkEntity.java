@@ -22,7 +22,7 @@ public class TalkEntity extends BaseEntity {
     @Id
     @GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "talkSeq")
     @SequenceGenerator(name = "talkSeq", sequenceName = "conference.talk_seq", allocationSize = 50)
-    private long id;
+    private Long id;
     private Duration duration;
     private String title;
     private String speaker;

@@ -17,6 +17,7 @@ public interface TalkEntityMapper {
 
     TalkEntityMapper INSTANCE = Mappers.getMapper(TalkEntityMapper.class);
 
+    @Mapping(target = "id", ignore = true)
     @Mapping(target = "hardScore", source = "score.hardScore")
     @Mapping(target = "softScore", source = "score.softScore")
     @Mapping(target = "feasible", source = "score.feasible")
@@ -26,12 +27,14 @@ public interface TalkEntityMapper {
     @Mapping(target = "planningSolution", ignore = true)
     Talk toDomain(TalkEntity entity);
 
+    @Mapping(target = "id", ignore = true)
     TimeslotEntity toEntity(Timeslot timeslot);
 
     @Mapping(target = "talk", ignore = true)
     @Mapping(target = "planningSolution", ignore = true)
     Timeslot toDomain(TimeslotEntity entity);
 
+    @Mapping(target = "id", ignore = true)
     @Mapping(target = "hardScore", source = "score.hardScore")
     @Mapping(target = "softScore", source = "score.softScore")
     @Mapping(target = "feasible", source = "score.feasible")

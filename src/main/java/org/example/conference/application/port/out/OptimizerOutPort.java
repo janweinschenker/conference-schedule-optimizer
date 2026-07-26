@@ -1,8 +1,14 @@
 package org.example.conference.application.port.out;
 
 import org.example.conference.domain.PlanningSolution;
+import org.example.conference.domain.TalkPreset;
+import org.example.conference.domain.TimeslotPreset;
+
+import java.util.List;
 
 public interface OptimizerOutPort {
+
+    PlanningSolution optimize(List<TalkPreset> talkPresets, List<TimeslotPreset> timeslotPresets);
 
     /**
      * Assigns a matching {@link org.example.conference.domain.Timeslot} to every

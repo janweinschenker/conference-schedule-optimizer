@@ -14,7 +14,7 @@ import java.time.LocalTime;
  * @param flipchartAvailable true if a flipchart is available
  */
 public record Timeslot(
-        long id,
+        Long id,
         String room,
         LocalTime start,
         LocalTime end,

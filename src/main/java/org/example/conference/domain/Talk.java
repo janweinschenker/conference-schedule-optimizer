@@ -18,7 +18,7 @@ import java.util.List;
  * @param constraintMatches the constraint matches this talk is involved in, explaining its placement
  */
 public record Talk(
-        long id,
+        Long id,
         Duration duration,
         String title,
         String speaker,

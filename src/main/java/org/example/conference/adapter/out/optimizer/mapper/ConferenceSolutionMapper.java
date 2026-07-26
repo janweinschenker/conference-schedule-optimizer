@@ -7,11 +7,7 @@ import ai.timefold.solver.core.api.score.constraint.Indictment;
 import org.example.conference.adapter.out.optimizer.solver.ConferenceSolution;
 import org.example.conference.adapter.out.optimizer.solver.SolverTimeslot;
 import org.example.conference.adapter.out.optimizer.solver.TalkAssignment;
-import org.example.conference.domain.ConstraintMatch;
-import org.example.conference.domain.PlanningSolution;
-import org.example.conference.domain.Score;
-import org.example.conference.domain.Talk;
-import org.example.conference.domain.Timeslot;
+import org.example.conference.domain.*;
 
 import java.util.Comparator;
 import java.util.List;
@@ -35,11 +31,11 @@ public final class ConferenceSolutionMapper {
     }
 
     public static ConferenceSolution toSolver(final PlanningSolution domain) {
-        final List<SolverTimeslot> timeslots = domain.timeslots().stream()
+        final List<SolverTimeslot> timeslots = domain.getTimeslots().stream()
                 .map(ConferenceSolutionMapper::toSolverTimeslot)
                 .toList();
 
-        final List<TalkAssignment> talks = domain.talks().stream()
+        final List<TalkAssignment> talks = domain.getTalks().stream()
                 .map(ConferenceSolutionMapper::toTalkAssignment)
                 .toList();
 
@@ -58,9 +54,9 @@ public final class ConferenceSolutionMapper {
     public static PlanningSolution toDomain(final ConferenceSolution solved,
                                             final PlanningSolution original,
                                             final ScoreExplanation<ConferenceSolution, HardSoftScore> explanation) {
-        final Map<Long, Talk> originalTalks = original.talks().stream()
+        final Map<Long, Talk> originalTalks = original.getTalks().stream()
                 .collect(Collectors.toMap(Talk::id, Function.identity()));
-        final Map<Long, Timeslot> originalTimeslots = original.timeslots().stream()
+        final Map<Long, Timeslot> originalTimeslots = original.getTimeslots().stream()
                 .collect(Collectors.toMap(Timeslot::id, Function.identity()));
         final Map<Object, Indictment<HardSoftScore>> indictments = explanation.getIndictmentMap();
 
@@ -75,13 +71,13 @@ public final class ConferenceSolutionMapper {
                 .toList();
 
         return new PlanningSolution(
-                original.id(),
-                original.timeslots(),
+                original.getId(),
+                original.getTimeslots(),
                 assignedTalks,
-                original.created(),
-                original.updated(),
-                original.createdBy(),
-                original.updatedBy(),
+                original.getCreated(),
+                original.getUpdated(),
+                original.getCreatedBy(),
+                original.getUpdatedBy(),
                 solutionScore,
                 solutionMatches);
     }
@@ -101,9 +97,9 @@ public final class ConferenceSolutionMapper {
         final List<ConstraintMatch> matches = indictment == null
                 ? List.of()
                 : indictment.getConstraintMatchSet().stream()
-                        .map(ConferenceSolutionMapper::toConstraintMatch)
-                        .sorted(BY_CONSTRAINT_NAME)
-                        .toList();
+                .map(ConferenceSolutionMapper::toConstraintMatch)
+                .sorted(BY_CONSTRAINT_NAME)
+                .toList();
 
         return withExplanation(originalTalks.get(assignment.getId()), assignedTimeslot, score, matches);
     }
@@ -156,14 +152,14 @@ public final class ConferenceSolutionMapper {
     private static ConstraintMatch toConstraintMatch(
             final ai.timefold.solver.core.api.score.constraint.ConstraintMatch<HardSoftScore> match) {
         return new ConstraintMatch(
-                match.getConstraintName(),
+                match.getConstraintRef().constraintName(),
                 match.getScore().hardScore(),
                 match.getScore().softScore());
     }
 
     private static ConstraintMatch toConstraintMatch(final ConstraintMatchTotal<HardSoftScore> total) {
         return new ConstraintMatch(
-                total.getConstraintName(),
+                total.getConstraintRef().constraintName(),
                 total.getScore().hardScore(),
                 total.getScore().softScore());
     }

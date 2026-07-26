@@ -103,8 +103,8 @@ class PersistenceOutAdapterTest {
 
         // then
         assertThat(result).isPresent();
-        assertThat(result.get().id()).isEqualTo(42L);
-        assertThat(result.get().score()).isEqualTo(new Score(0, -10, true));
+        assertThat(result.get().getId()).isEqualTo(42L);
+        assertThat(result.get().getScore()).isEqualTo(new Score(0, -10, true));
     }
 
     @Test

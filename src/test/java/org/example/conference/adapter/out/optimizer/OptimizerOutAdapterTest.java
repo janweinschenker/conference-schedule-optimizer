@@ -19,6 +19,21 @@ class OptimizerOutAdapterTest {
 
     private final OptimizerOutAdapter sut = new OptimizerOutAdapter();
 
+    private static Timeslot timeslot(final long id, final String room, final int seats,
+                                     final boolean beamer, final boolean flipchart) {
+        return new Timeslot(
+                id, room, LocalTime.of(9, 0), LocalTime.of(10, 0), seats,
+                null, beamer, flipchart, null, null, null, null, null);
+    }
+
+    private static Talk talk(final long id, final String title, final int favorites,
+                             final boolean beamerRequired, final boolean flipchartRequired) {
+        return new Talk(
+                id, Duration.ofMinutes(45), title, "Speaker " + id,
+                beamerRequired, flipchartRequired, favorites,
+                null, null, null, null, null, null, null, null);
+    }
+
     @Test
     @DisplayName("optimize should assign every talk to a timeslot that satisfies all hard constraints")
     void optimize_shouldAssignFeasibleTimeslotsWhenSolvable() {
@@ -42,11 +57,11 @@ class OptimizerOutAdapterTest {
         final PlanningSolution solved = sut.optimize(unsolved);
 
         // then
-        final Map<Long, Timeslot> assignments = solved.talks().stream()
+        final Map<Long, Timeslot> assignments = solved.getTalks().stream()
                 .collect(Collectors.toMap(Talk::id, Talk::timeslot));
 
         // every talk is assigned
-        assertThat(solved.talks()).allSatisfy(t -> assertThat(t.timeslot()).isNotNull());
+        assertThat(solved.getTalks()).allSatisfy(t -> assertThat(t.timeslot()).isNotNull());
 
         // hard constraints are respected
         assertThat(assignments.get(1L).beamerAvailable()).isTrue();
@@ -78,34 +93,19 @@ class OptimizerOutAdapterTest {
 
         // then
         // solution-level score is exposed and feasible
-        assertThat(solved.score()).isNotNull();
-        assertThat(solved.score().feasible()).isTrue();
-        assertThat(solved.score().hardScore()).isZero();
+        assertThat(solved.getScore()).isNotNull();
+        assertThat(solved.getScore().feasible()).isTrue();
+        assertThat(solved.getScore().hardScore()).isZero();
 
         // solution-level constraint matches are exposed
-        assertThat(solved.constraintMatches()).isNotNull();
+        assertThat(solved.getConstraintMatches()).isNotNull();
 
         // the single talk is placed in the exact-fit room (no wasted seats), and its
         // per-talk score is exposed so we can explain the placement
-        final Talk assigned = solved.talks().getFirst();
+        final Talk assigned = solved.getTalks().getFirst();
         assertThat(assigned.timeslot().id()).isEqualTo(1L);
         assertThat(assigned.score()).isNotNull();
         assertThat(assigned.score().softScore()).isZero();
         assertThat(assigned.constraintMatches()).isNotNull();
-    }
-
-    private static Timeslot timeslot(final long id, final String room, final int seats,
-                                     final boolean beamer, final boolean flipchart) {
-        return new Timeslot(
-                id, room, LocalTime.of(9, 0), LocalTime.of(10, 0), seats,
-                null, beamer, flipchart, null, null, null, null, null);
-    }
-
-    private static Talk talk(final long id, final String title, final int favorites,
-                             final boolean beamerRequired, final boolean flipchartRequired) {
-        return new Talk(
-                id, Duration.ofMinutes(45), title, "Speaker " + id,
-                beamerRequired, flipchartRequired, favorites,
-                null, null, null, null, null, null, null, null);
     }
 }
