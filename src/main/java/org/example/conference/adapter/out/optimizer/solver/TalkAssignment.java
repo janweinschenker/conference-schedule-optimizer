@@ -29,6 +29,7 @@ public class TalkAssignment {
     @PlanningId
     private long id;
     private String title;
+    private String speaker;
     private boolean beamerRequired;
     private boolean flipchartRequired;
     private int favorites;

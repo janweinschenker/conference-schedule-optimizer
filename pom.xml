@@ -74,6 +74,11 @@
             <groupId>ai.timefold.solver</groupId>
             <artifactId>timefold-solver-core</artifactId>
         </dependency>
+        <dependency>
+            <groupId>ai.timefold.solver</groupId>
+            <artifactId>timefold-solver-test</artifactId>
+            <scope>test</scope>
+        </dependency>
 
         <!-- Lombok -->
         <dependency>

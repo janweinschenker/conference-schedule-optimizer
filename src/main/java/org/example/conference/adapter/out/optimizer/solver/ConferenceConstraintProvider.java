@@ -13,6 +13,7 @@ import org.jspecify.annotations.NullMarked;
  *     <li>Hard: a required beamer / flipchart must be available in the assigned room.</li>
  *     <li>Hard: the room must seat at least as many attendees as favorited the talk.</li>
  *     <li>Hard: two talks must not share the same timeslot.</li>
+ *     <li>Hard: a speaker must not be assigned to overlapping timeslots.</li>
  *     <li>Soft: prefer rooms that fit closely (minimize wasted seats).</li>
  * </ul>
  */
@@ -26,6 +27,7 @@ public class ConferenceConstraintProvider implements ConstraintProvider {
                 flipchartRequired(factory),
                 roomCapacity(factory),
                 timeslotConflict(factory),
+                speakerOverlap(factory),
                 minimizeWastedSeats(factory),
         };
     }
@@ -57,6 +59,21 @@ public class ConferenceConstraintProvider implements ConstraintProvider {
                         Joiners.equal(talk -> talk.getTimeslot().getId()))
                 .penalize(HardSoftScore.ONE_HARD)
                 .asConstraint("Two talks in the same timeslot");
+    }
+
+    Constraint speakerOverlap(final ConstraintFactory factory) {
+        return factory.forEachUniquePair(TalkAssignment.class,
+                        Joiners.equal(TalkAssignment::getSpeaker))
+                .filter(ConferenceConstraintProvider::timeslotsOverlap)
+                .penalize(HardSoftScore.ONE_HARD)
+                .asConstraint("Speaker double-booked in overlapping timeslots");
+    }
+
+    private static boolean timeslotsOverlap(final TalkAssignment left, final TalkAssignment right) {
+        final SolverTimeslot leftSlot = left.getTimeslot();
+        final SolverTimeslot rightSlot = right.getTimeslot();
+        return leftSlot.getStart().isBefore(rightSlot.getEnd())
+                && rightSlot.getStart().isBefore(leftSlot.getEnd());
     }
 
     Constraint minimizeWastedSeats(final ConstraintFactory factory) {

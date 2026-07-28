@@ -120,6 +120,7 @@ public final class ConferenceSolutionMapper {
         return new TalkAssignment(
                 talk.id(),
                 talk.title(),
+                talk.speaker(),
                 talk.beamerRequired(),
                 talk.flipchartRequired(),
                 talk.favorites(),
