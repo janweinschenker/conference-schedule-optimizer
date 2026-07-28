@@ -54,7 +54,13 @@ public interface PresetViewModelMapper {
                 Boolean.TRUE.equals(request.getBeamerRequired()),
                 Boolean.TRUE.equals(request.getFlipchartRequired()),
                 request.getFavorites() == null ? 0 : request.getFavorites(),
+                toLocalTime(request.getTimePreset()),
+                emptyToNull(request.getRoomPreset()),
                 null, null, null, null);
+    }
+
+    default String emptyToNull(final String value) {
+        return value == null || value.isBlank() ? null : value;
     }
 
     default Long toMinutes(final Duration duration) {

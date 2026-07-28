@@ -36,7 +36,7 @@ public final class ConferenceSolutionMapper {
                 .toList();
 
         final List<TalkAssignment> talks = domain.getTalks().stream()
-                .map(ConferenceSolutionMapper::toTalkAssignment)
+                .map(talk -> toTalkAssignment(talk, timeslots))
                 .toList();
 
         return new ConferenceSolution(talks, timeslots);
@@ -115,14 +115,34 @@ public final class ConferenceSolutionMapper {
                 timeslot.flipchartAvailable());
     }
 
-    private static TalkAssignment toTalkAssignment(final Talk talk) {
+    private static TalkAssignment toTalkAssignment(final Talk talk, final List<SolverTimeslot> timeslots) {
+        final SolverTimeslot pinnedTimeslot = matchPreset(talk, timeslots);
         return new TalkAssignment(
                 talk.id(),
                 talk.title(),
                 talk.beamerRequired(),
                 talk.flipchartRequired(),
                 talk.favorites(),
-                null);
+                pinnedTimeslot != null,
+                pinnedTimeslot);
+    }
+
+    /**
+     * Resolves a talk's optional pin (start time, optionally a room) to a concrete solver timeslot.
+     * The match is on exact start time; when {@code roomPreset} is set the room must match too.
+     * Returns {@code null} when the talk has no time preset or no matching timeslot exists, in which
+     * case the preset is ignored and the solver assigns the talk freely.
+     */
+    private static SolverTimeslot matchPreset(final Talk talk, final List<SolverTimeslot> timeslots) {
+        if (talk.timePreset() == null) {
+            return null;
+        }
+        return timeslots.stream()
+                .filter(timeslot -> talk.timePreset().equals(timeslot.getStart()))
+                .filter(timeslot -> talk.roomPreset() == null
+                        || talk.roomPreset().equals(timeslot.getRoom()))
+                .findFirst()
+                .orElse(null);
     }
 
     private static Talk withExplanation(final Talk talk, final Timeslot timeslot,
@@ -135,6 +155,8 @@ public final class ConferenceSolutionMapper {
                 talk.beamerRequired(),
                 talk.flipchartRequired(),
                 talk.favorites(),
+                talk.timePreset(),
+                talk.roomPreset(),
                 talk.planningSolution(),
                 timeslot,
                 talk.created(),

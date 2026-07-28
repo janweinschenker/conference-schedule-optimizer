@@ -52,7 +52,7 @@ class PresetRestInAdapterTest {
     private static TalkPreset talkPreset(final long id) {
         return new TalkPreset(
                 id, Duration.ofMinutes(45), "Reactive Java", "Speaker",
-                false, false, 0, null, null, null, null);
+                false, false, 0, null, null, null, null, null, null);
     }
 
     @BeforeEach

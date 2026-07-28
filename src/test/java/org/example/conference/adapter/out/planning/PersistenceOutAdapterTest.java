@@ -48,7 +48,7 @@ class PersistenceOutAdapterTest {
         final Timeslot timeslot = timeslot(1L, "Room 1", 100);
         final Talk talk = new Talk(
                 1L, Duration.ofMinutes(45), "Reactive Java", "Speaker 1",
-                false, false, 40, null, timeslot, null, null, null, null,
+                false, false, 40, null, null, null, timeslot, null, null, null, null,
                 new Score(0, -60, true),
                 List.of(new ConstraintMatch("Minimize wasted seats", 0, -60)));
         final PlanningSolution solution = new PlanningSolution(

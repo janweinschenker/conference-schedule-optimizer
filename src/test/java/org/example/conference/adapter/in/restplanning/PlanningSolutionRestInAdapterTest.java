@@ -39,7 +39,7 @@ class PlanningSolutionRestInAdapterTest {
                 null, true, true, null, null, null, null, null);
         final Talk talk = new Talk(
                 7L, Duration.ofMinutes(45), "AI Everywhere", "Speaker 7",
-                false, false, 250, null, timeslot, null, null, null, null,
+                false, false, 250, null, null, null, timeslot, null, null, null, null,
                 new Score(0, -50, true),
                 List.of(new ConstraintMatch("Minimize wasted seats", 0, -50)));
         final PlanningSolution solution = new PlanningSolution(

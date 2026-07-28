@@ -60,15 +60,28 @@ final class PlanningSolutionRenderer {
                 : "timeslot #%d (room '%s', %s-%s, %d seats)".formatted(
                 timeslot.id(), timeslot.room(), timeslot.start(), timeslot.end(), timeslot.seats());
         return ("- Talk #%d '%s' by %s: favorites=%d, beamerRequired=%s, flipchartRequired=%s, "
-                + "assigned to %s; constraint matches: %s").formatted(
+                + "%sassigned to %s; constraint matches: %s").formatted(
                 talk.id(),
                 talk.title(),
                 talk.speaker(),
                 talk.favorites(),
                 talk.beamerRequired(),
                 talk.flipchartRequired(),
+                renderPin(talk),
                 assignment,
                 renderMatches(talk.constraintMatches()));
+    }
+
+    /**
+     * Describes an explicit pin so the model can explain that a placement was fixed by the user
+     * rather than chosen by the solver. Empty when the talk carries no time preset.
+     */
+    private static String renderPin(final Talk talk) {
+        if (talk.timePreset() == null) {
+            return "";
+        }
+        final String room = talk.roomPreset() == null ? "any room" : "room '" + talk.roomPreset() + "'";
+        return "PINNED to %s in %s (solver forbidden to move it), ".formatted(talk.timePreset(), room);
     }
 
     private static String renderScore(final Score score) {

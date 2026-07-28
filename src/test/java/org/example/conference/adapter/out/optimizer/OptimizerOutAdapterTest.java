@@ -31,7 +31,7 @@ class OptimizerOutAdapterTest {
         return new Talk(
                 id, Duration.ofMinutes(45), title, "Speaker " + id,
                 beamerRequired, flipchartRequired, favorites,
-                null, null, null, null, null, null, null, null);
+                null, null, null, null, null, null, null, null, null, null);
     }
 
     @Test
@@ -107,5 +107,37 @@ class OptimizerOutAdapterTest {
         assertThat(assigned.score()).isNotNull();
         assertThat(assigned.score().softScore()).isZero();
         assertThat(assigned.constraintMatches()).isNotNull();
+    }
+
+    @Test
+    @DisplayName("optimize should keep a pinned talk in its preset timeslot even when a better one exists")
+    void optimize_shouldHonorPinWhenPresetMatchesTimeslot() {
+        // given: an exact-fit room at 09:00 (the solver would normally prefer it) and an
+        // oversized room at 10:00; the talk is pinned to the 10:00 slot and must stay there.
+        final Timeslot exactFitNine = new Timeslot(
+                1L, "Room 1", LocalTime.of(9, 0), LocalTime.of(10, 0), 40,
+                null, false, false, null, null, null, null, null);
+        final Timeslot oversizedTen = new Timeslot(
+                2L, "Room 2", LocalTime.of(10, 0), LocalTime.of(11, 0), 500,
+                null, false, false, null, null, null, null, null);
+
+        final Talk pinnedTalk = new Talk(
+                1L, Duration.ofMinutes(45), "Reactive Java", "Speaker 1",
+                false, false, 40, LocalTime.of(10, 0), null,
+                null, null, null, null, null, null, null, null);
+
+        final PlanningSolution unsolved = new PlanningSolution(
+                99L,
+                List.of(exactFitNine, oversizedTen),
+                List.of(pinnedTalk),
+                null, null, null, null, null, null);
+
+        // when
+        final PlanningSolution solved = sut.optimize(unsolved);
+
+        // then: the talk stays in its pinned 10:00 timeslot despite the wasted seats
+        final Talk assigned = solved.getTalks().getFirst();
+        assertThat(assigned.timeslot().id()).isEqualTo(2L);
+        assertThat(assigned.timeslot().start()).isEqualTo(LocalTime.of(10, 0));
     }
 }

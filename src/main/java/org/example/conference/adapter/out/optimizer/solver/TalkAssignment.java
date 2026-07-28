@@ -1,6 +1,7 @@
 package org.example.conference.adapter.out.optimizer.solver;
 
 import ai.timefold.solver.core.api.domain.entity.PlanningEntity;
+import ai.timefold.solver.core.api.domain.entity.PlanningPin;
 import ai.timefold.solver.core.api.domain.lookup.PlanningId;
 import ai.timefold.solver.core.api.domain.variable.PlanningVariable;
 import lombok.AllArgsConstructor;
@@ -13,6 +14,10 @@ import lombok.Setter;
  * <p>
  * Must be mutable (the solver reassigns {@link #timeslot} while searching), which is why the
  * immutable domain {@code Talk} record cannot be annotated directly and is mapped to this class.
+ * <p>
+ * When {@link #pinned} is {@code true} the {@link #timeslot} is pre-set and locked: the solver is
+ * forbidden to reassign it. This backs the preset-pinning feature (a talk pinned to a start time,
+ * and optionally a room, that matches an existing timeslot).
  */
 @PlanningEntity
 @Getter
@@ -27,6 +32,9 @@ public class TalkAssignment {
     private boolean beamerRequired;
     private boolean flipchartRequired;
     private int favorites;
+
+    @PlanningPin
+    private boolean pinned;
 
     @PlanningVariable
     private SolverTimeslot timeslot;

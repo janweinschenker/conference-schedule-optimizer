@@ -6,6 +6,7 @@ import org.example.conference.infrastructure.persistence.BaseEntity;
 import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 
 import java.time.Duration;
+import java.time.LocalTime;
 
 @Table(name = "talk_preset", schema = "conference")
 @Entity
@@ -27,4 +28,6 @@ public class TalkPresetEntity extends BaseEntity {
     private boolean beamerRequired;
     private boolean flipchartRequired;
     private int favorites;
+    private LocalTime timePreset;
+    private String roomPreset;
 }

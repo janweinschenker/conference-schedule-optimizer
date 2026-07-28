@@ -26,7 +26,7 @@ class TalkEntityMapperTest {
         // given
         final Talk talk = new Talk(
                 1L, Duration.ofMinutes(45), "Reactive Java", "Speaker 1",
-                true, false, 40, null, null, null, null, null, null,
+                true, false, 40, null, null, null, null, null, null, null, null,
                 new Score(0, -30, true),
                 List.of(new ConstraintMatch("Minimize wasted seats", 0, -30)));
 
