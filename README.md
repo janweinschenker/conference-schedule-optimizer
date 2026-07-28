@@ -215,7 +215,68 @@ tests; `*IT.java` for integration tests.
 
 ---
 
-## 9. Status & next steps
+## 9. MCP server (agent-driven demo)
+
+The planner is also exposed over the **Model Context Protocol** so an external GenAI agent (e.g.
+**GitHub Copilot CLI**) can inspect the schedule, explain placements and try scenarios by calling
+tools — the agent owns the reasoning loop, the app just answers.
+
+Built with **Spring AI MCP** (`spring-ai-starter-mcp-server-webmvc`, Streamable-HTTP transport). The
+adapter lives in `adapter/in/mcp/` and reuses the existing application in-ports — no business logic
+is duplicated. Config is under `spring.ai.mcp.server` in `application.yml`; disable with
+`MCP_SERVER_ENABLED=false`.
+
+**Endpoint:** `POST http://localhost:8080/mcp` (single Streamable-HTTP endpoint).
+
+**Tools**
+
+| Tool | Purpose |
+|------|---------|
+| `getLatestSolution` | The newest schedule: score, timeslots (rooms + times), talk assignments. |
+| `getSolution(id)` | A specific schedule by id. |
+| `listConstraints` | The 4 HARD + 1 SOFT rules the solver optimizes for. |
+| `explainTalkPlacement(talkId)` | Natural-language reason for a talk's placement (routes through the Spring AI explain feature). |
+| `whatIfMove(talkId, timeslotId)` | Pins the talk to that timeslot, **re-solves**, and reports the baseline-vs-scenario score delta — without changing the saved plan. |
+
+**Register it with Copilot CLI** (`~/.copilot/mcp-config.json`):
+
+```json
+{
+  "mcpServers": {
+    "conference-optimizer": {
+      "type": "http",
+      "url": "http://localhost:8080/mcp",
+      "headers": { "Authorization": "local-demo" },
+      "tools": ["*"]
+    }
+  }
+}
+```
+
+The server has no security, so the `Authorization` value is arbitrary — it only stops Copilot from
+starting an OAuth handshake for the remote server. Restart the CLI, then run `/mcp` to see the tools.
+(Copilot may still label the server `OAuth: needs authentication`; that's a cosmetic status — tool
+calls work regardless.)
+
+Quick sanity check without the agent:
+
+```bash
+curl -sS -X POST http://localhost:8080/mcp \
+  -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
+```
+
+**Example prompts**
+
+- *"What does the current conference schedule look like? List each talk with its room and time."*
+- *"List the conference constraints and explain what each one does."*
+- *"Why is talk 3 placed in its current timeslot?"*
+- *"What if I move talk 3 to timeslot 2 — would the schedule get better or worse?"*
+- *"Try moving each of the three most-favorited talks to a bigger room and tell me which move helps most."*
+
+---
+
+## 10. Status & next steps
 
 **Done**
 
@@ -225,22 +286,27 @@ tests; `*IT.java` for integration tests.
 - Async "start planning" endpoint + workflow; "get latest solution" endpoint.
 - `favorites` added end-to-end (spec → request/view models → domain → entity → migration → solver →
   frontend form).
+- **Preset pinning**: a talk can be pinned to a start time (and optionally a room); the solver locks
+  it there when a matching timeslot exists, threaded through all hexagonal layers + the frontend form.
+- **Spring AI explainability**: natural-language "why this placement" grounded in the schedule and
+  constraints.
+- **Scenario / what-if planning**: `whatIfMove` pins a talk and re-solves to compare scores.
+- **MCP server** (Spring AI) exposing the tools above to an external agent.
 - Angular frontend: presets CRUD (sort/filter/reset) + explainable schedule view + "Optimize now".
 
-**Planned (the parts that complete the talk's narrative)**
+**Planned**
 
-- **MCP server** (Spring AI) exposing tools to the agent.
-- **Spring AI explainability**: natural-language "why this placement / why not that one".
-- **Scenario / what-if planning**: pin or move a talk and re-solve to compare outcomes.
-- **Variable / weighted constraints** the agent can tune (replace fixed `ONE_HARD`/`ONE_SOFT`).
+- **Variable / weighted constraints** the agent can tune (replace fixed `ONE_HARD`/`ONE_SOFT`), plus
+  an MCP tool to adjust the weights and re-solve.
 
 ---
 
-## 10. Key files
+## 11. Key files
 
 - `pom.xml` — Timefold 1.16, Spring Boot 4, Java 25, MapStruct, Flyway (SQL Server), openapi-generator.
 - `src/main/resources/openapi/api.yaml` — **API contract (git submodule)**.
 - `adapter/out/optimizer/solver/ConferenceConstraintProvider.java` — the constraints.
+- `adapter/in/mcp/` — MCP inbound adapter (`ConferenceMcpTools` `@Tool` methods, `McpServerConfig`).
 - `application/workflow/PlanningSolutionWorkflow.java` — async optimize + persist orchestration.
 - `src/main/resources/db/migration/` — Flyway migrations.
 - `domain/` — `Talk`, `Timeslot`, `*Preset`, `PlanningSolution`, `Score`, `ConstraintMatch`.

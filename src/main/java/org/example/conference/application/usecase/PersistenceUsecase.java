@@ -20,6 +20,11 @@ public class PersistenceUsecase implements PersistenceInPort {
     }
 
     @Override
+    public Optional<PlanningSolution> getById(final Long id) {
+        return persistenceOutPort.getById(id);
+    }
+
+    @Override
     public PlanningSolution save(PlanningSolution planningSolution) {
         return persistenceOutPort.save(planningSolution);
     }

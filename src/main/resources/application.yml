@@ -54,6 +54,24 @@ spring:
           top_p: 1
           max-completion-tokens: 800 # keep answers tight and cost predictable
 
+    # MCP server: exposes the planner as composable tools (getLatestSolution,
+    # listConstraints, explainTalkPlacement, whatIfMove) over the Model Context
+    # Protocol so an external GenAI agent (e.g. Copilot CLI) can drive scenario
+    # planning. Streamable-HTTP transport on this Spring MVC service
+    # (single endpoint: /mcp). Copilot registers it as an "http" server.
+    mcp:
+      server:
+        enabled: ${MCP_SERVER_ENABLED:true}
+        name: conference-optimizer
+        version: 1.0.0
+        protocol: STREAMABLE
+        instructions: >-
+          Tools to inspect and reason about a Timefold conference schedule.
+          Use getLatestSolution to see the current plan, listConstraints to learn
+          the optimization rules, explainTalkPlacement to understand why a talk sits
+          where it does, and whatIfMove to test moving a talk to another timeslot
+          (it pins the talk there, re-solves, and reports the score delta).
+
   # Flyway reuses the primary datasource above.
   # It creates and owns the [conference] schema and keeps its
   # flyway_schema_history table in that schema.

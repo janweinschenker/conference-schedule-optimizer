@@ -11,5 +11,11 @@ public interface PersistenceInPort {
      */
     Optional<PlanningSolution> getLatest();
 
+    /**
+     * @param id the planning solution id
+     * @return the planning solution with the given id, or empty if none exists
+     */
+    Optional<PlanningSolution> getById(Long id);
+
     PlanningSolution save(PlanningSolution planningSolution);
 }
