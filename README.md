@@ -1,1 +1,246 @@
-# conference-schedule-optimizer
+# Conference Schedule Optimizer
+
+An **explainable conference timetabling** application built as a demo for a **conference talk
+proposal** (JavaLand 2027). It combines a [Timefold](https://timefold.ai) constraint solver with a
+(planned) **Spring AI / MCP** layer so that a GenAI agent can *explain* planning decisions and drive
+*what-if scenario planning*.
+
+This document captures the full context of the project so work can be resumed in a new session.
+
+---
+
+## 1. The conference talk
+
+**Audience:** a Java developer conference (engineers & architects — *not* optimization experts).
+
+**Core message:** show how little effort it takes to (a) use Timefold as a constraint solver for a
+real planning problem, and (b) use Spring AI to make the resulting solution **explainable** and
+**interactively explorable**. The AI turns an opaque optimization result into something a human can
+interrogate ("why is talk A in room 4 at 15:00?") and experiment with ("if I move talk B to room 7,
+does the schedule get better?").
+
+**Conference motto:** JavaLand 2027 runs under the German proverb *"Weiter gedacht"* ("taking it a
+step further") — the talk's framing leans on that idea (a solver result is not the end; the AI layer
+takes it further into explanation and scenario exploration). Note: the submitted **title** must not
+contain the phrase "Weiter gedacht" itself.
+
+**Stated learning objectives (Lernziele):**
+
+1. Planungsoptimierung mit Constraint-Solvern (planning optimization with constraint solvers).
+2. Grundkonzepte eines MCP-Servers (core concepts of an MCP server).
+3. Spring AI in der Praxis einsetzen (using Spring AI in practice).
+
+**Prerequisites to assume:** solid Java + Spring Boot; no prior optimization/OR knowledge.
+
+**Keywords:** Timefold · Constraint Solving · Spring AI · MCP · Explainable Planning.
+
+**Demo questions the AI agent should answer (the "explainability" payoff):**
+
+- "Why was talk A planned in room 4 at 15:00?"
+- "Why was talk A *not* placed in another timeslot?"
+- "If we move talk B to room 7, would that produce a better result?" (scenario planning)
+- A fourth demo scenario intentionally frames the "take it a step further" idea — starting from a
+  feasible schedule and letting the agent push it further into a better/what-if solution.
+
+---
+
+## 2. Project idea
+
+Plan a conference timetable: assign **talks** to **timeslots** (a timeslot = a room at a time, with
+a seat count and A/V equipment). The optimizer respects hard requirements and optimizes soft
+preferences. Every planning result carries its **score** and the **constraint matches** that explain
+it, both at the solution level and per talk — this is what makes the result *explainable* and what
+the future AI layer will narrate and manipulate.
+
+Three pillars:
+
+1. **Timefold solver** — finds a good talk→timeslot assignment under constraints.
+2. **Explainable solutions** — scores + constraint matches are persisted on domain objects and
+   exposed via REST, so any placement can be justified.
+3. **MCP server + Spring AI** *(planned)* — a GenAI agent uses tools to (a) change constraint
+   weights/variables, (b) explain placements, and (c) run scenario ("what-if") planning.
+
+---
+
+## 3. Architecture
+
+Spring Boot **4** / Java **25**, **hexagonal architecture**, package root
+`org.example.conference`. Persistence is **blocking JPA on SQL Server** (this project is *not*
+reactive). MapStruct maps between layers; mapping happens **only in adapters**.
+
+```
+domain/                         Pure domain records (no framework annotations)
+  Talk, Timeslot, TalkPreset, TimeslotPreset,
+  PlanningSolution, Score, ConstraintMatch
+application/
+  port/in/                      Use-case interfaces (…InPort)
+  port/out/                     Outbound ports (OptimizerOutPort, PresetPersistenceOutPort, …)
+  usecase/                      Use-case implementations (no framework imports)
+  workflow/                     PlanningSolutionWorkflow (orchestrates optimize + persist, @Async)
+adapter/
+  in/restpreset/                REST CRUD for presets  (+ mapper/)
+  in/restplanning/              REST for planning solutions (+ mapper/)
+  out/optimizer/                Timefold solver adapter
+    solver/                     ConferenceConstraintProvider, ConferenceSolution,
+                                TalkAssignment (@PlanningEntity), SolverTimeslot
+    mapper/                     PresetMapper (TalkPreset→Talk, TimeslotPreset→Timeslot)
+  out/planning/                 JPA persistence for planning solutions (entity/, mapper/)
+  out/preset/                   JPA persistence for presets (entity/, mapper/)
+infrastructure/                 JpaConfig, common mapper config, BaseEntity (auditing)
+```
+
+**Hard rules:** `application/` never imports `adapter/`; inbound adapters depend only on `port/in`;
+outbound adapters implement `port/out`; domain records are never used as JPA entities or HTTP DTOs.
+
+### The OpenAPI spec is a git submodule
+
+`src/main/resources/openapi` is a **git submodule**
+(`conference-schedule-optimizer-api`). The REST API is **contract-first**: the
+`openapi-generator-maven-plugin` (v7.14.0) generates the Spring interfaces + models
+(`org.example.conference.api.*`) at build time. Change the API by editing `api.yaml` in the
+submodule, then rebuild. Run `git submodule update --init` after cloning.
+
+---
+
+## 4. Domain & solver details
+
+**Solver mapping:** before a run, `TalkPreset`/`TimeslotPreset` (user-maintained) are turned into
+`Talk`/`Timeslot` planning facts. In the solver model, `TalkAssignment` is the `@PlanningEntity`
+whose planning variable is the assigned `SolverTimeslot`; `ConferenceSolution` is the
+`@PlanningSolution` holding a `HardSoftScore`.
+
+**Constraints** (`ConferenceConstraintProvider`, `HardSoftScore`):
+
+| Constraint                           | Type | Rule                                                      |
+|--------------------------------------|------|-----------------------------------------------------------|
+| Beamer required but not available    | hard | talk needs a beamer the room lacks                        |
+| Flipchart required but not available | hard | talk needs a flipchart the room lacks                     |
+| Room capacity exceeded               | hard | `favorites > seats` (penalized by the overflow)           |
+| Two talks in the same timeslot       | hard | no timeslot double-booking                                |
+| Minimize wasted seats                | soft | penalize `seats − favorites` (prefer close-fitting rooms) |
+
+**`favorites`** models expected attendance and is compared against room **seats** (capacity).
+It flows preset → planned `Talk` → solver, and is surfaced in the UI.
+
+> **Not yet implemented (planned for the talk):** *variable / weighted* constraints. Weights are
+> currently fixed (`ONE_HARD` / `ONE_SOFT`). Making weights configurable — and letting the AI agent
+> tune them — is a key part of the intended demo.
+
+**Explainability data:** after solving, each `Talk` and the `PlanningSolution` carry a `Score`
+(`hardScore`, `softScore`, `feasible`) and a `List<ConstraintMatch>` (`constraintName`, `hardScore`,
+`softScore`). These are **persisted** and exposed via REST.
+
+---
+
+## 5. Persistence
+
+- **SQL Server** (JDBC `mssql-jdbc`), managed by **Flyway** (SQL Server dialect, `GO` batch
+  separators). Migrations live in `src/main/resources/db/migration/`:
+    - `V1_0_0__create_schema.sql`
+    - `V1_0_1__add_scoring.sql`
+    - `V1_0_2__create_presets.sql`
+    - `V1_0_3__planning_solution_fk.sql`
+    - `V1_0_4__talk_preset_favorites.sql` (adds `favorites INT NOT NULL DEFAULT 0`)
+- Scores map directly onto entity columns (`hardScore`, `softScore`, `feasible`) on both the talk
+  and planning-solution entities. `ConstraintMatch` is its own entity, `@ManyToOne` to both
+  `PlanningSolution` and `Talk`.
+- Schema `conference`; sequences with `allocationSize = 50`; `BaseEntity` provides JPA auditing
+  (`created`, `updated`, `createdBy`, `updatedBy`).
+
+---
+
+## 6. REST API
+
+Base path `/v1`. Two tags: **preset** and **planningsolution**.
+
+**Presets (full CRUD, canonical REST status codes):**
+
+- `GET /v1/preset/timeslot` · `POST /v1/preset/timeslot` (→ 201)
+- `GET|PUT|DELETE /v1/preset/timeslot/{id}`
+- `GET /v1/preset/talk` · `POST /v1/preset/talk` (→ 201)
+- `GET|PUT|DELETE /v1/preset/talk/{id}`
+
+**Planning solution:**
+
+- `POST /v1/planningsolution` → **202 Accepted**, no body. Triggers an **asynchronous** solve+persist
+  (`PlanningSolutionWorkflow.createPlanningSolution()` is `@Async`) and returns immediately.
+- `GET /v1/planningsolution/latest` → newest solution incl. all talks, timeslots, scores and
+  constraint matches; **404** if none exists yet.
+
+---
+
+## 7. Frontend
+
+Lives in a **separate repository**: `conference-schedule-optimizer-frontend`
+(sibling dir `../conference-schedule-optimizer-frontend`).
+
+- **Angular 21**, standalone components + **signals** (zoneless — uses
+  `provideZonelessChangeDetection()`), **Angular Material**.
+- **Typed API client generated** from this backend's `api.yaml` (openapi-generator
+  `typescript-angular`); dev proxy forwards `/v1` → `http://localhost:8080` (no CORS setup needed).
+- **Presets view** (`/presets`): table-based CRUD with **inline row editing** for talk & timeslot
+  presets, plus **per-column sorting, per-column filtering, and a reset** (all signal-driven).
+- **Schedule view** (`/schedule`): styled room × time timetable; **score banner** (feasible +
+  hard/soft); click a talk to see **why it was placed there** (its constraint matches); overall
+  constraint breakdown; empty/404 and error states.
+- **"Optimize now"** button (top-left of the app toolbar) calls `POST /v1/planningsolution`.
+
+When the backend `api.yaml` changes, re-copy it into the frontend's `openapi/api.yaml` and run
+`npm run generate:api`.
+
+---
+
+## 8. Build & run
+
+```bash
+git submodule update --init          # fetch the OpenAPI spec submodule
+git submodule update --init --force  # fetch the OpenAPI spec submodule with force
+mvn clean verify                     # build + tests (regenerates API + MapStruct sources)
+mvn spring-boot:run                  # start on :8080  (Swagger UI at /swagger-ui/index.html)
+```
+
+Requires Java 25. A local **SQL Server** must be reachable (connection configured via
+`application.yml` / `.env`). Flyway applies migrations on startup.
+
+Useful test commands:
+
+```bash
+mvn test -Dtest=ClassName            # single class
+mvn test -Dtest=ClassName#method     # single method
+```
+
+Testing conventions: system under test named `sut`; `// given / // when / // then`;
+`@ExtendWith(MockitoExtension.class)`; `@DisplayName`; no `LocalDate.now()`/`LocalDateTime.now()` in
+tests; `*IT.java` for integration tests.
+
+---
+
+## 9. Status & next steps
+
+**Done**
+
+- Timefold solver with 5 constraints (hexagonal out-adapter) and preset→planning-fact mapping.
+- Scores + constraint matches on domain objects, persisted (JPA/SQL Server) and exposed via REST.
+- Full preset CRUD hexagonal stack, contract-first via the OpenAPI submodule.
+- Async "start planning" endpoint + workflow; "get latest solution" endpoint.
+- `favorites` added end-to-end (spec → request/view models → domain → entity → migration → solver →
+  frontend form).
+- Angular frontend: presets CRUD (sort/filter/reset) + explainable schedule view + "Optimize now".
+
+**Planned (the parts that complete the talk's narrative)**
+
+- **MCP server** (Spring AI) exposing tools to the agent.
+- **Spring AI explainability**: natural-language "why this placement / why not that one".
+- **Scenario / what-if planning**: pin or move a talk and re-solve to compare outcomes.
+- **Variable / weighted constraints** the agent can tune (replace fixed `ONE_HARD`/`ONE_SOFT`).
+
+---
+
+## 10. Key files
+
+- `pom.xml` — Timefold 1.16, Spring Boot 4, Java 25, MapStruct, Flyway (SQL Server), openapi-generator.
+- `src/main/resources/openapi/api.yaml` — **API contract (git submodule)**.
+- `adapter/out/optimizer/solver/ConferenceConstraintProvider.java` — the constraints.
+- `application/workflow/PlanningSolutionWorkflow.java` — async optimize + persist orchestration.
+- `src/main/resources/db/migration/` — Flyway migrations.
+- `domain/` — `Talk`, `Timeslot`, `*Preset`, `PlanningSolution`, `Score`, `ConstraintMatch`.

@@ -24,6 +24,36 @@ spring:
         # Resolve unqualified entity tables against the [conference] schema at runtime.
         default_schema: conference
 
+  config:
+    import: optional:file:.env[.properties]
+  threads:
+    virtual:
+      enabled: true
+  ai:
+    openai:
+      api-key: ${OPENAI_API_KEY}
+      organization-id: ${OPENAI_ORG_ID}
+      project-id: ${OPENAI_PROJECT_ID}
+
+      # Chat options. Values here are defaults; the SPRING_AI_OPENAI_CHAT_OPTIONS_*
+      # environment variables (see .env) override them at runtime.
+      #
+      # Default profile: gpt-4.1 (non-reasoning) — low latency, follows the grounded
+      # "answer only from the given facts" instruction well, and supports temperature/top_p.
+      #
+      # Reasoning profile (e.g. gpt-5.5, o-series): those models REJECT temperature
+      # and top_p (HTTP 400). To use one, set the model, remove temperature/top_p, and
+      # set reasoning-effort instead, e.g.:
+      #   model: gpt-5.5
+      #   reasoning-effort: low        # minimal | low | medium | high
+      #   max-completion-tokens: 2000  # reasoning consumes this budget — keep it generous
+      chat:
+        options:
+          model: ${SPRING_AI_OPENAI_CHAT_OPTIONS_MODEL:gpt-4.1}
+          temperature: 0            # deterministic, fact-grounded explanations
+          top_p: 1
+          max-completion-tokens: 800 # keep answers tight and cost predictable
+
   # Flyway reuses the primary datasource above.
   # It creates and owns the [conference] schema and keeps its
   # flyway_schema_history table in that schema.

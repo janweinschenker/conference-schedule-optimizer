@@ -5,6 +5,7 @@ import ai.timefold.solver.core.api.score.stream.Constraint;
 import ai.timefold.solver.core.api.score.stream.ConstraintFactory;
 import ai.timefold.solver.core.api.score.stream.ConstraintProvider;
 import ai.timefold.solver.core.api.score.stream.Joiners;
+import org.jspecify.annotations.NullMarked;
 
 /**
  * Defines the rules for assigning talks to timeslots.
@@ -15,6 +16,7 @@ import ai.timefold.solver.core.api.score.stream.Joiners;
  *     <li>Soft: prefer rooms that fit closely (minimize wasted seats).</li>
  * </ul>
  */
+@NullMarked
 public class ConferenceConstraintProvider implements ConstraintProvider {
 
     @Override

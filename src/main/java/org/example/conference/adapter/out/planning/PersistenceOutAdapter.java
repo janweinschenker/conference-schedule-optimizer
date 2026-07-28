@@ -52,6 +52,13 @@ public class PersistenceOutAdapter implements PersistenceOutPort {
                 .map(TalkEntityMapper.INSTANCE::toDomain);
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<PlanningSolution> getById(final Long id) {
+        return planningSolutionRepository.findById(id)
+                .map(TalkEntityMapper.INSTANCE::toDomain);
+    }
+
     /**
      * Builds a fresh JPA aggregate from a solved solution, ensuring each talk references the same
      * {@link TimeslotEntity} instance held by the solution (so a timeslot is inserted once) and
