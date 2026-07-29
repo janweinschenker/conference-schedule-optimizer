@@ -117,7 +117,12 @@ whose planning variable is the assigned `SolverTimeslot`; `ConferenceSolution` i
 | Flipchart required but not available | hard | talk needs a flipchart the room lacks                     |
 | Room capacity exceeded               | hard | `favorites > seats` (penalized by the overflow)           |
 | Two talks in the same timeslot       | hard | no timeslot double-booking                                |
+| Speaker double-booked                | hard | one speaker, two timeslots that overlap in time           |
 | Minimize wasted seats                | soft | penalize `seats − favorites` (prefer close-fitting rooms) |
+
+Every constraint is declared with Timefold's `asConstraintDescribed(name, description, group)`, so
+its human-readable rationale lives **next to the code that implements it**. See
+[§ 4.1](#41-self-describing-constraints-single-source-of-truth).
 
 **`favorites`** models expected attendance and is compared against room **seats** (capacity).
 It flows preset → planned `Talk` → solver, and is surfaced in the UI.
@@ -125,6 +130,30 @@ It flows preset → planned `Talk` → solver, and is surfaced in the UI.
 > **Not yet implemented (planned for the talk):** *variable / weighted* constraints. Weights are
 > currently fixed (`ONE_HARD` / `ONE_SOFT`). Making weights configurable — and letting the AI agent
 > tune them — is a key part of the intended demo.
+
+### 4.1 Self-describing constraints (single source of truth)
+
+Anything an LLM is told about the constraints is **derived from the solver**, never hand-written
+twice. Two complementary levels of context, both produced by the code that actually runs:
+
+| Level | Source | Used for |
+|-------|--------|----------|
+| Constraint catalogue | Timefold's **constraint meta model** — name, group, weight and the description passed to `asConstraintDescribed(...)` | the `{constraints}` block of the explain prompt, the `listConstraints` MCP tool |
+| Constraint implementation | the **Java source file**, shipped as a classpath resource by the Maven build (`src/main/java/.../ConferenceConstraintProvider.java` → `classpath:constraints/`) | the `{constraintSource}` block of the explain prompt, the `getConstraintSource` MCP tool |
+
+`TimefoldConstraintCatalogOutAdapter` implements `ConstraintCatalogOutPort` and exposes both. Adding,
+removing or re-describing a constraint therefore updates the explain prompt **and** the MCP tools at
+once — the catalogue can never claim a rule the solver does not enforce.
+
+Reaching the meta model needs Timefold implementation classes (`DefaultSolverFactory` →
+`AbstractConstraintStreamScoreDirectorFactory#getConstraintMetaModel`), as version 1.16 exposes no
+public accessor. That is confined to the one out-adapter where Timefold is already a permitted
+dependency; the rest of the application only sees the `ConstraintDescriptor` domain record.
+
+The source-code level matters because a description explains *intent*, while the code is the ground
+truth for *mechanics* — e.g. that "Room capacity exceeded" penalizes `favorites − seats` linearly, or
+that the speaker-overlap check is a half-open interval test. Handing the model the real code lets it
+answer precise "how much / why exactly" questions without anyone maintaining a parallel prose copy.
 
 **Explainability data:** after solving, each `Talk` and the `PlanningSolution` carry a `Score`
 (`hardScore`, `softScore`, `feasible`) and a `List<ConstraintMatch>` (`constraintName`, `hardScore`,
@@ -234,7 +263,8 @@ is duplicated. Config is under `spring.ai.mcp.server` in `application.yml`; disa
 |------|---------|
 | `getLatestSolution` | The newest schedule: score, timeslots (rooms + times), talk assignments. |
 | `getSolution(id)` | A specific schedule by id. |
-| `listConstraints` | The 4 HARD + 1 SOFT rules the solver optimizes for. |
+| `listConstraints` | The HARD + SOFT rules the solver optimizes for, derived at runtime from the solver itself. |
+| `getConstraintSource` | The **Java source** of the constraint implementation — ground truth for how penalties are computed. |
 | `explainTalkPlacement(talkId)` | Natural-language reason for a talk's placement (routes through the Spring AI explain feature). |
 | `whatIfMove(talkId, timeslotId)` | Pins the talk to that timeslot, **re-solves**, and reports the baseline-vs-scenario score delta — without changing the saved plan. |
 
@@ -280,7 +310,7 @@ curl -sS -X POST http://localhost:8080/mcp \
 
 **Done**
 
-- Timefold solver with 5 constraints (hexagonal out-adapter) and preset→planning-fact mapping.
+- Timefold solver with 6 constraints (hexagonal out-adapter) and preset→planning-fact mapping.
 - Scores + constraint matches on domain objects, persisted (JPA/SQL Server) and exposed via REST.
 - Full preset CRUD hexagonal stack, contract-first via the OpenAPI submodule.
 - Async "start planning" endpoint + workflow; "get latest solution" endpoint.
@@ -292,6 +322,8 @@ curl -sS -X POST http://localhost:8080/mcp \
   constraints.
 - **Scenario / what-if planning**: `whatIfMove` pins a talk and re-solves to compare scores.
 - **MCP server** (Spring AI) exposing the tools above to an external agent.
+- **Self-describing constraints**: the AI context (explain prompt + MCP tools) is derived from the
+  solver's constraint meta model and the constraint source code — no hand-maintained prose.
 - Angular frontend: presets CRUD (sort/filter/reset) + explainable schedule view + "Optimize now".
 
 **Planned**
@@ -305,7 +337,11 @@ curl -sS -X POST http://localhost:8080/mcp \
 
 - `pom.xml` — Timefold 1.16, Spring Boot 4, Java 25, MapStruct, Flyway (SQL Server), openapi-generator.
 - `src/main/resources/openapi/api.yaml` — **API contract (git submodule)**.
-- `adapter/out/optimizer/solver/ConferenceConstraintProvider.java` — the constraints.
+- `adapter/out/optimizer/solver/ConferenceConstraintProvider.java` — the constraints (self-describing).
+- `adapter/out/optimizer/TimefoldConstraintCatalogOutAdapter.java` — derives the constraint catalogue
+  + source code from the solver.
+- `src/main/resources/prompts/explain-system.st` — explain prompt with `{constraints}`,
+  `{constraintSource}` and `{solution}` placeholders.
 - `adapter/in/mcp/` — MCP inbound adapter (`ConferenceMcpTools` `@Tool` methods, `McpServerConfig`).
 - `application/workflow/PlanningSolutionWorkflow.java` — async optimize + persist orchestration.
 - `src/main/resources/db/migration/` — Flyway migrations.

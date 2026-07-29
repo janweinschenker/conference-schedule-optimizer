@@ -6,6 +6,8 @@ import org.example.conference.adapter.in.mcp.view.SolutionView;
 import org.example.conference.application.port.in.ExplainUsecaseInPort;
 import org.example.conference.application.port.in.PersistenceInPort;
 import org.example.conference.application.port.in.ScenarioUsecaseInPort;
+import org.example.conference.application.port.out.ConstraintCatalogOutPort;
+import org.example.conference.domain.ConstraintDescriptor;
 import org.example.conference.domain.Explanation;
 import org.example.conference.domain.ExplanationQuery;
 import org.example.conference.domain.PlanningSolution;
@@ -37,6 +39,9 @@ class ConferenceMcpToolsTest {
 
     @Mock
     private ScenarioUsecaseInPort scenarioUsecaseInPort;
+
+    @Mock
+    private ConstraintCatalogOutPort constraintCatalogOutPort;
 
     @InjectMocks
     private ConferenceMcpTools sut;
@@ -88,15 +93,47 @@ class ConferenceMcpToolsTest {
     }
 
     @Test
-    @DisplayName("listConstraints_shouldReturnFourHardAndOneSoftConstraint")
-    void listConstraints_shouldReturnCatalogue() {
+    @DisplayName("listConstraints_shouldMapTheCatalogueDerivedFromTheSolver")
+    void listConstraints_shouldMapCatalogue() {
+        // given
+        when(constraintCatalogOutPort.listConstraints()).thenReturn(List.of(
+                new ConstraintDescriptor("Room capacity exceeded", "HARD", "Seats must suffice.", "1hard/0soft"),
+                new ConstraintDescriptor("Minimize wasted seats", "SOFT", "Fit closely.", "0hard/1soft")));
+
         // when
         final List<ConstraintView> constraints = sut.listConstraints();
 
         // then
-        assertThat(constraints).hasSize(5);
-        assertThat(constraints).filteredOn(c -> c.type().equals("HARD")).hasSize(4);
-        assertThat(constraints).filteredOn(c -> c.type().equals("SOFT")).hasSize(1);
+        assertThat(constraints).hasSize(2);
+        assertThat(constraints.getFirst())
+                .isEqualTo(new ConstraintView("Room capacity exceeded", "HARD", "Seats must suffice.", "1hard/0soft"));
+        assertThat(constraints.getLast().type()).isEqualTo("SOFT");
+    }
+
+    @Test
+    @DisplayName("getConstraintSource_shouldReturnTheSourceCodeFromTheCatalogue")
+    void getConstraintSource_shouldReturnSource() {
+        // given
+        when(constraintCatalogOutPort.getConstraintSource()).thenReturn("class ConferenceConstraintProvider {}");
+
+        // when
+        final String source = sut.getConstraintSource();
+
+        // then
+        assertThat(source).isEqualTo("class ConferenceConstraintProvider {}");
+    }
+
+    @Test
+    @DisplayName("getConstraintSource_shouldReturnHintWhenSourceIsNotOnTheClasspath")
+    void getConstraintSource_shouldReturnHintWhenUnavailable() {
+        // given
+        when(constraintCatalogOutPort.getConstraintSource()).thenReturn("");
+
+        // when
+        final String source = sut.getConstraintSource();
+
+        // then
+        assertThat(source).contains("not available");
     }
 
     @Test

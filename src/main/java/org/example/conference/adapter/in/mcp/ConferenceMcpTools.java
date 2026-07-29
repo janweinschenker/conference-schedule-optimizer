@@ -8,6 +8,7 @@ import org.example.conference.adapter.in.mcp.view.SolutionView;
 import org.example.conference.application.port.in.ExplainUsecaseInPort;
 import org.example.conference.application.port.in.PersistenceInPort;
 import org.example.conference.application.port.in.ScenarioUsecaseInPort;
+import org.example.conference.application.port.out.ConstraintCatalogOutPort;
 import org.example.conference.domain.ExplanationQuery;
 import org.springframework.ai.tool.annotation.Tool;
 import org.springframework.ai.tool.annotation.ToolParam;
@@ -32,6 +33,7 @@ public class ConferenceMcpTools {
     private final PersistenceInPort persistenceInPort;
     private final ExplainUsecaseInPort explainUsecaseInPort;
     private final ScenarioUsecaseInPort scenarioUsecaseInPort;
+    private final ConstraintCatalogOutPort constraintCatalogOutPort;
 
     /**
      * {@code explainUsecaseInPort} is injected {@link Lazy} to break a bean cycle: Spring AI's
@@ -42,10 +44,12 @@ public class ConferenceMcpTools {
      */
     public ConferenceMcpTools(final PersistenceInPort persistenceInPort,
                               @Lazy final ExplainUsecaseInPort explainUsecaseInPort,
-                              final ScenarioUsecaseInPort scenarioUsecaseInPort) {
+                              final ScenarioUsecaseInPort scenarioUsecaseInPort,
+                              final ConstraintCatalogOutPort constraintCatalogOutPort) {
         this.persistenceInPort = persistenceInPort;
         this.explainUsecaseInPort = explainUsecaseInPort;
         this.scenarioUsecaseInPort = scenarioUsecaseInPort;
+        this.constraintCatalogOutPort = constraintCatalogOutPort;
     }
 
     @Tool(name = "getLatestSolution",
@@ -76,7 +80,20 @@ public class ConferenceMcpTools {
                     + "explain or reason about why the schedule looks the way it does.")
     public List<ConstraintView> listConstraints() {
         log.info("MCP listConstraints");
-        return CONSTRAINTS;
+        return constraintCatalogOutPort.listConstraints().stream()
+                .map(McpViewMapper::toView)
+                .toList();
+    }
+
+    @Tool(name = "getConstraintSource",
+            description = "Returns the Java source code of the Timefold constraint implementation, "
+                    + "the ground truth for how every penalty is computed. Use this when a question "
+                    + "depends on the exact mechanics of a rule and the constraint list is not "
+                    + "specific enough.")
+    public String getConstraintSource() {
+        log.info("MCP getConstraintSource");
+        final String source = constraintCatalogOutPort.getConstraintSource();
+        return source.isEmpty() ? "The constraint source is not available on the classpath." : source;
     }
 
     @Tool(name = "explainTalkPlacement",
@@ -105,22 +122,4 @@ public class ConferenceMcpTools {
                 .map(McpViewMapper::toView)
                 .orElse(null);
     }
-
-    /**
-     * Hand-maintained constraint catalogue mirroring {@code ConferenceConstraintProvider}. Kept in
-     * sync manually (same decision as the explain-prompt constraint list).
-     */
-    private static final List<ConstraintView> CONSTRAINTS = List.of(
-            new ConstraintView("Beamer required but not available", "HARD",
-                    "A talk that needs a beamer must be in a room that has one."),
-            new ConstraintView("Flipchart required but not available", "HARD",
-                    "A talk that needs a flipchart must be in a room that has one."),
-            new ConstraintView("Room capacity exceeded", "HARD",
-                    "A room must seat at least as many attendees as favorited the talk; "
-                            + "the penalty grows with the number of missing seats."),
-            new ConstraintView("Two talks in the same timeslot", "HARD",
-                    "No two talks may share the same timeslot (room + time)."),
-            new ConstraintView("Minimize wasted seats", "SOFT",
-            "Prefer rooms that fit the audience closely; the penalty grows with the "
-                    + "number of empty seats."));
 }

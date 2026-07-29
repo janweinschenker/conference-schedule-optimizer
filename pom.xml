@@ -145,6 +145,23 @@
     </dependencies>
 
     <build>
+        <resources>
+            <resource>
+                <directory>src/main/resources</directory>
+            </resource>
+            <!--
+                Ship the constraint implementation itself as a classpath resource, so the running
+                application can hand the actual solver code to the GenAI model as context. This
+                keeps the constraint explanation free of redundant, drift-prone prose.
+            -->
+            <resource>
+                <directory>src/main/java/org/example/conference/adapter/out/optimizer/solver</directory>
+                <targetPath>constraints</targetPath>
+                <includes>
+                    <include>ConferenceConstraintProvider.java</include>
+                </includes>
+            </resource>
+        </resources>
         <plugins>
             <plugin>
                 <groupId>org.flywaydb</groupId>

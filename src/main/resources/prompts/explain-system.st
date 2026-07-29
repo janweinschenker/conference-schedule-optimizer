@@ -14,15 +14,15 @@ timeslot (a room at a given time). Quality is expressed as a HARD/SOFT score:
   the penalty it contributed. The per-talk constraint matches explain why a talk sits where it does.
 
 # The constraints (in priority order)
-HARD constraints (must hold):
-1. "Beamer required but not available" - a talk that needs a beamer must be in a room that has one.
-2. "Flipchart required but not available" - a talk that needs a flipchart must be in a room that has one.
-3. "Room capacity exceeded" - the room must seat at least as many attendees as favorited the talk
-   (favorites model expected attendance). Penalty grows with the number of missing seats.
-4. "Two talks in the same timeslot" - no two talks may share the same timeslot.
-SOFT constraint (preference):
-5. "Minimize wasted seats" - prefer rooms that fit closely; penalty grows with unused seats
-   (room seats minus favorites) so large rooms are not wasted on small talks.
+The following catalogue is generated at runtime from the solver itself, so it always matches the
+rules that were actually applied. HARD constraints must hold, SOFT constraints are preferences.
+{constraints}
+
+# The constraint implementation (Java, Timefold Constraint Streams)
+This is the real source code the solver executes and the ground truth for how each penalty is
+computed. Use it when a question depends on the exact mechanics of a rule, but explain the effect
+in plain language - only quote code when the user explicitly asks for it.
+{constraintSource}
 
 # The planning solution to reason about
 {solution}

@@ -5,20 +5,16 @@ import ai.timefold.solver.core.api.score.buildin.hardsoft.HardSoftScore;
 import ai.timefold.solver.core.api.solver.SolutionManager;
 import ai.timefold.solver.core.api.solver.Solver;
 import ai.timefold.solver.core.api.solver.SolverFactory;
-import ai.timefold.solver.core.config.solver.SolverConfig;
-import ai.timefold.solver.core.config.solver.termination.TerminationConfig;
 import lombok.extern.slf4j.Slf4j;
 import org.example.conference.adapter.out.optimizer.mapper.ConferenceSolutionMapper;
 import org.example.conference.adapter.out.optimizer.mapper.PresetMapper;
-import org.example.conference.adapter.out.optimizer.solver.ConferenceConstraintProvider;
 import org.example.conference.adapter.out.optimizer.solver.ConferenceSolution;
-import org.example.conference.adapter.out.optimizer.solver.TalkAssignment;
+import org.example.conference.adapter.out.optimizer.solver.ConferenceSolverConfig;
 import org.example.conference.application.port.out.OptimizerOutPort;
 import org.example.conference.domain.*;
 import org.jspecify.annotations.NullMarked;
 import org.springframework.stereotype.Service;
 
-import java.time.Duration;
 import java.util.List;
 
 @Service
@@ -26,19 +22,11 @@ import java.util.List;
 @NullMarked
 public class OptimizerOutAdapter implements OptimizerOutPort {
 
-    private static final Duration SOLVE_LIMIT = Duration.ofSeconds(5);
-
     private final SolverFactory<ConferenceSolution> solverFactory;
     private final SolutionManager<ConferenceSolution, HardSoftScore> solutionManager;
 
     public OptimizerOutAdapter() {
-        final SolverConfig solverConfig = new SolverConfig()
-                .withSolutionClass(ConferenceSolution.class)
-                .withEntityClasses(TalkAssignment.class)
-                .withConstraintProviderClass(ConferenceConstraintProvider.class)
-                .withTerminationConfig(new TerminationConfig()
-                        .withSpentLimit(SOLVE_LIMIT));
-        this.solverFactory = SolverFactory.create(solverConfig);
+        this.solverFactory = SolverFactory.create(ConferenceSolverConfig.create());
         this.solutionManager = SolutionManager.create(solverFactory);
     }
 

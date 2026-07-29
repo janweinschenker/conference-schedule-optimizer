@@ -1,7 +1,9 @@
 package org.example.conference.adapter.in.mcp.mapper;
 
+import org.example.conference.adapter.in.mcp.view.ConstraintView;
 import org.example.conference.adapter.in.mcp.view.ScenarioView;
 import org.example.conference.adapter.in.mcp.view.SolutionView;
+import org.example.conference.domain.ConstraintDescriptor;
 import org.example.conference.domain.PlanningSolution;
 import org.example.conference.domain.ScenarioResult;
 import org.example.conference.domain.Score;
@@ -25,6 +27,14 @@ public final class McpViewMapper {
                 toScoreView(solution.getScore()),
                 nullSafe(solution.getTimeslots()).stream().map(McpViewMapper::toTimeslotView).toList(),
                 nullSafe(solution.getTalks()).stream().map(McpViewMapper::toTalkView).toList());
+    }
+
+    public static ConstraintView toView(final ConstraintDescriptor descriptor) {
+        return new ConstraintView(
+                descriptor.name(),
+                descriptor.type(),
+                descriptor.description(),
+                descriptor.weight());
     }
 
     public static ScenarioView toView(final ScenarioResult result) {
