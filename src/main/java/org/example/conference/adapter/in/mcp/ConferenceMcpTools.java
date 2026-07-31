@@ -30,6 +30,17 @@ import java.util.List;
 @Slf4j
 public class ConferenceMcpTools {
 
+    /**
+     * Appended to every tool that returns a schedule. Both ids are already part of the payload, but
+     * a model rendering a table tends to drop them as "technical" columns - while they are exactly
+     * what the user needs to cross-reference a row with the UI and what every follow-up tool call
+     * ({@code whatIfMove}, {@code explainTalkPlacement}) takes as its argument.
+     */
+    private static final String TABLE_HINT =
+            "When you present the talks as a table or list, always include the talkId and the "
+                    + "timeslotId of each talk as columns; they identify the talk and its slot in "
+                    + "all other tools and in the schedule UI.";
+
     private final PersistenceInPort persistenceInPort;
     private final ExplainUsecaseInPort explainUsecaseInPort;
     private final ScenarioUsecaseInPort scenarioUsecaseInPort;
@@ -55,7 +66,7 @@ public class ConferenceMcpTools {
     @Tool(name = "getLatestSolution",
             description = "Returns the most recent conference schedule: its overall score, the "
                     + "available timeslots (rooms + times) and every talk with its assigned timeslot. "
-                    + "Use this first to see the current plan.")
+                    + "Use this first to see the current plan. " + TABLE_HINT)
     public SolutionView getLatestSolution() {
         log.info("MCP getLatestSolution");
         return persistenceInPort.getLatest()
@@ -65,7 +76,8 @@ public class ConferenceMcpTools {
 
     @Tool(name = "getSolution",
             description = "Returns a specific conference schedule by its id, with score, timeslots "
-                    + "and talk assignments. Returns null if no solution with that id exists.")
+                    + "and talk assignments. Returns null if no solution with that id exists. "
+                    + TABLE_HINT)
     public SolutionView getSolution(
             @ToolParam(description = "The planning solution id") final long solutionId) {
         log.info("MCP getSolution id={}", solutionId);

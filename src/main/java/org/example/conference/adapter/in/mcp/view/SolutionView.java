@@ -18,8 +18,12 @@ public record SolutionView(
     public record ScoreView(int hardScore, int softScore, boolean feasible) {
     }
 
+    /**
+     * A bookable slot: a room at a given time. {@code timeslotId} is the handle an agent needs to
+     * move a talk here via the {@code whatIfMove} tool.
+     */
     public record TimeslotView(
-            Long id,
+            Long timeslotId,
             String room,
             String start,
             String end,
@@ -28,8 +32,13 @@ public record SolutionView(
             boolean flipchartAvailable) {
     }
 
+    /**
+     * A talk together with its assignment. Both {@code talkId} and {@code timeslotId} are exposed
+     * explicitly because they identify the talk and its slot in every other tool call, and they let
+     * a user cross-reference a row with the schedule UI.
+     */
     public record TalkView(
-            Long id,
+            Long talkId,
             String title,
             String speaker,
             int favorites,
@@ -37,7 +46,7 @@ public record SolutionView(
             boolean flipchartRequired,
             String pinnedTime,
             String pinnedRoom,
-            Long assignedTimeslotId,
+            Long timeslotId,
             String assignedRoom,
             String assignedStart) {
     }

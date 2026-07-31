@@ -261,8 +261,8 @@ is duplicated. Config is under `spring.ai.mcp.server` in `application.yml`; disa
 
 | Tool | Purpose |
 |------|---------|
-| `getLatestSolution` | The newest schedule: score, timeslots (rooms + times), talk assignments. |
-| `getSolution(id)` | A specific schedule by id. |
+| `getLatestSolution` | The newest schedule: score, timeslots (rooms + times), talk assignments — each talk carries its `talkId` and `timeslotId`. |
+| `getSolution(id)` | A specific schedule by id, same payload as above. |
 | `listConstraints` | The HARD + SOFT rules the solver optimizes for, derived at runtime from the solver itself. |
 | `getConstraintSource` | The **Java source** of the constraint implementation — ground truth for how penalties are computed. |
 | `explainTalkPlacement(talkId)` | Natural-language reason for a talk's placement (routes through the Spring AI explain feature). |
