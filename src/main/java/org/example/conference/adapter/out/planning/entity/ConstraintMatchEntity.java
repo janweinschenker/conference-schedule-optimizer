@@ -28,6 +28,7 @@ public class ConstraintMatchEntity extends BaseEntity {
 
     private String constraintName;
     private int hardScore;
+    private int mediumScore;
     private int softScore;
 
     @ManyToOne(fetch = FetchType.LAZY)

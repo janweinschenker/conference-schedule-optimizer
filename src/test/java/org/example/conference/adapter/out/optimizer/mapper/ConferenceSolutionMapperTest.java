@@ -45,8 +45,8 @@ class ConferenceSolutionMapperTest {
     }
 
     @Test
-    @DisplayName("pins a talk to a matching timeslot when only the start time is preset")
-    void toSolver_shouldPinByStartTimeWhenRoomPresetAbsent() {
+    @DisplayName("does not pin a talk when only the start time is preset (room left to the solver)")
+    void toSolver_shouldNotPinWhenOnlyStartTimeIsPreset() {
         // given
         final Timeslot nine = timeslot(1L, "Room 1", NINE);
         final Timeslot ten = timeslot(2L, "Room 2", TEN);
@@ -57,9 +57,26 @@ class ConferenceSolutionMapperTest {
 
         // then
         final TalkAssignment assignment = assignments.get(7L);
-        assertThat(assignment.isPinned()).isTrue();
-        assertThat(assignment.getTimeslot()).isNotNull();
-        assertThat(assignment.getTimeslot().getId()).isEqualTo(2L);
+        assertThat(assignment.isPinned()).isFalse();
+        assertThat(assignment.getTimeslot()).isNull();
+    }
+
+    @Test
+    @DisplayName("does not pin either of two talks preset to the same start time with no room preset")
+    void toSolver_shouldNotPinTwoTalksSharingAStartTimePresetWithoutRoomPreset() {
+        // given
+        final Timeslot nineRoomA = timeslot(1L, "Room A", NINE);
+        final Timeslot nineRoomB = timeslot(2L, "Room B", NINE);
+        final List<Talk> talks = List.of(talk(7L, NINE, null), talk(8L, NINE, null));
+
+        // when
+        final Map<Long, TalkAssignment> assignments = solve(List.of(nineRoomA, nineRoomB), talks);
+
+        // then
+        assertThat(assignments.get(7L).isPinned()).isFalse();
+        assertThat(assignments.get(7L).getTimeslot()).isNull();
+        assertThat(assignments.get(8L).isPinned()).isFalse();
+        assertThat(assignments.get(8L).getTimeslot()).isNull();
     }
 
     @Test

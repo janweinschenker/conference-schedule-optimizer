@@ -34,11 +34,12 @@ public class TalkEntity extends BaseEntity {
     private String roomPreset;
 
     private Integer hardScore;
+    private Integer mediumScore;
     private Integer softScore;
     private Boolean feasible;
 
-    @OneToOne(fetch = FetchType.LAZY, cascade = CascadeType.ALL)
-    @JoinColumn(name = "timeslot_id", unique = true)
+    @ManyToOne(fetch = FetchType.LAZY, cascade = CascadeType.ALL)
+    @JoinColumn(name = "timeslot_id")
     private TimeslotEntity timeslot;
 
     @ManyToOne(fetch = FetchType.LAZY)

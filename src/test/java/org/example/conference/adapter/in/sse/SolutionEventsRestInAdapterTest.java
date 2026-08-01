@@ -21,7 +21,7 @@ import static org.mockito.Mockito.verify;
 class SolutionEventsRestInAdapterTest {
 
     private static final SolutionChangedEvent EVENT =
-            new SolutionChangedEvent(1L, 0, -10, true, Instant.parse("2026-08-01T12:00:00Z"));
+            new SolutionChangedEvent(1L, 0, 0, -10, true, Instant.parse("2026-08-01T12:00:00Z"));
 
     @Mock
     private SseEmitterRegistry registry;

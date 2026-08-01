@@ -27,8 +27,8 @@ class TalkEntityMapperTest {
         final Talk talk = new Talk(
                 1L, Duration.ofMinutes(45), "Reactive Java", "Speaker 1",
                 true, false, 40, null, null, null, null, null, null, null, null,
-                new Score(0, -30, true),
-                List.of(new ConstraintMatch("Minimize wasted seats", 0, -30)));
+                new Score(0, 0, -30, true),
+                List.of(new ConstraintMatch("Minimize wasted seats", 0, 0, -30)));
 
         // when
         final TalkEntity entity = sut.toEntity(talk);
@@ -46,9 +46,9 @@ class TalkEntityMapperTest {
     }
 
     @Test
-    @DisplayName("toDomain should rebuild the talk score from the flattened entity columns")
+    @DisplayName("toDomain should rebuild the talk score and read a null medium column as zero")
     void toDomain_shouldRebuildScoreWhenEntityHasScoreColumns() {
-        // given
+        // given a row written before medium_score existed, so the column is null
         final TalkEntity entity = TalkEntity.builder()
                 .id(1L)
                 .title("Reactive Java")
@@ -66,9 +66,9 @@ class TalkEntityMapperTest {
         final Talk talk = sut.toDomain(entity);
 
         // then
-        assertThat(talk.score()).isEqualTo(new Score(-1, -30, false));
+        assertThat(talk.score()).isEqualTo(new Score(-1, 0, -30, false));
         assertThat(talk.constraintMatches()).singleElement()
-                .isEqualTo(new ConstraintMatch("Room capacity exceeded", -1, 0));
+                .isEqualTo(new ConstraintMatch("Room capacity exceeded", -1, 0, 0));
     }
 
     @Test
@@ -90,8 +90,8 @@ class TalkEntityMapperTest {
         // given
         final PlanningSolution solution = new PlanningSolution(
                 99L, List.of(), List.of(), null, null, null, null,
-                new Score(0, -160, true),
-                List.of(new ConstraintMatch("Minimize wasted seats", 0, -160)));
+                new Score(0, 0, -160, true),
+                List.of(new ConstraintMatch("Minimize wasted seats", 0, 0, -160)));
 
         // when
         final PlanningSolutionEntity entity = sut.toEntity(solution);

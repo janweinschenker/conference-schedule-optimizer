@@ -53,7 +53,7 @@ class ConferenceMcpToolsTest {
     private static PlanningSolution solution(final long id) {
         final PlanningSolution solution = new PlanningSolution();
         solution.setId(id);
-        solution.setScore(new Score(0, -10, true));
+        solution.setScore(new Score(0, 0, -10, true));
         return solution;
     }
 
@@ -242,7 +242,7 @@ class ConferenceMcpToolsTest {
     void whatIfMove_shouldMapScenario() {
         // given
         final ScenarioResult result =
-                new ScenarioResult(3L, "Talk 3", 2L, new Score(0, -60, true), new Score(0, -20, true));
+                new ScenarioResult(3L, "Talk 3", 2L, new Score(0, 0, -60, true), new Score(0, 0, -20, true));
         when(scenarioUsecaseInPort.whatIfMove(null, 3L, 2L)).thenReturn(Optional.of(result));
 
         // when

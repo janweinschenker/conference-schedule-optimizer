@@ -10,8 +10,10 @@ package org.example.conference.adapter.in.mcp.view;
  * @param baseline         the score of the current plan before the move
  * @param scenario         the score after pinning the talk and re-solving
  * @param hardDelta        scenario minus baseline hard score (positive means fewer hard violations)
+ * @param mediumDelta      scenario minus baseline medium score (positive means fewer unscheduled talks)
  * @param softDelta        scenario minus baseline soft score (positive means a better soft score)
- * @param improved         whether the scenario is strictly better on at least one level and worse on none
+ * @param improved         whether the scenario score outranks the baseline lexicographically (hard
+ *                         before medium before soft), the same way the solver ranks solutions
  */
 public record ScenarioView(
         long talkId,
@@ -20,6 +22,7 @@ public record ScenarioView(
         SolutionView.ScoreView baseline,
         SolutionView.ScoreView scenario,
         int hardDelta,
+        int mediumDelta,
         int softDelta,
         boolean improved) {
 }

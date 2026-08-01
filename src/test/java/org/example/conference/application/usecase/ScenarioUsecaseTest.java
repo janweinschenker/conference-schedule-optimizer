@@ -67,9 +67,9 @@ class ScenarioUsecaseTest {
         final Timeslot nine = timeslot(1L, "Room 1", LocalTime.of(9, 0));
         final Timeslot ten = timeslot(2L, "Room 2", LocalTime.of(10, 0));
         final Talk moving = talk(10L, nine);
-        final PlanningSolution baseline = solution(List.of(nine, ten), List.of(moving), new Score(0, -60, true));
+        final PlanningSolution baseline = solution(List.of(nine, ten), List.of(moving), new Score(0, 0, -60, true));
 
-        final PlanningSolution resolved = solution(List.of(nine, ten), List.of(talk(10L, ten)), new Score(0, -20, true));
+        final PlanningSolution resolved = solution(List.of(nine, ten), List.of(talk(10L, ten)), new Score(0, 0, -20, true));
         when(persistenceOutPort.getLatest()).thenReturn(Optional.of(baseline));
         final ArgumentCaptor<PlanningSolution> captor = ArgumentCaptor.forClass(PlanningSolution.class);
         when(optimizerOutPort.optimize(captor.capture())).thenReturn(resolved);
@@ -99,8 +99,8 @@ class ScenarioUsecaseTest {
         // given
         final Timeslot nine = timeslot(1L, "Room 1", LocalTime.of(9, 0));
         final Timeslot ten = timeslot(2L, "Room 2", LocalTime.of(10, 0));
-        final PlanningSolution baseline = solution(List.of(nine, ten), List.of(talk(10L, nine)), new Score(0, -60, true));
-        final PlanningSolution resolved = solution(List.of(nine, ten), List.of(talk(10L, ten)), new Score(0, -60, true));
+        final PlanningSolution baseline = solution(List.of(nine, ten), List.of(talk(10L, nine)), new Score(0, 0, -60, true));
+        final PlanningSolution resolved = solution(List.of(nine, ten), List.of(talk(10L, ten)), new Score(0, 0, -60, true));
         when(persistenceOutPort.getById(5L)).thenReturn(Optional.of(baseline));
         when(optimizerOutPort.optimize(org.mockito.ArgumentMatchers.any())).thenReturn(resolved);
 
@@ -117,7 +117,7 @@ class ScenarioUsecaseTest {
     void whatIfMove_shouldReturnEmptyWhenTimeslotMissing() {
         // given
         final Timeslot nine = timeslot(1L, "Room 1", LocalTime.of(9, 0));
-        final PlanningSolution baseline = solution(List.of(nine), List.of(talk(10L, nine)), new Score(0, -60, true));
+        final PlanningSolution baseline = solution(List.of(nine), List.of(talk(10L, nine)), new Score(0, 0, -60, true));
         when(persistenceOutPort.getLatest()).thenReturn(Optional.of(baseline));
 
         // when: timeslot 99 does not exist

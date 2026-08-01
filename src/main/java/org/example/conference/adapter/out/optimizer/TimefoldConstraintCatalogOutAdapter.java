@@ -1,6 +1,6 @@
 package org.example.conference.adapter.out.optimizer;
 
-import ai.timefold.solver.core.api.score.buildin.hardsoft.HardSoftScore;
+import ai.timefold.solver.core.api.score.buildin.hardmediumsoft.HardMediumSoftScore;
 import ai.timefold.solver.core.api.score.stream.Constraint;
 import ai.timefold.solver.core.api.score.stream.ConstraintMetaModel;
 import ai.timefold.solver.core.api.solver.SolverFactory;
@@ -46,9 +46,22 @@ import java.util.List;
 @NullMarked
 public class TimefoldConstraintCatalogOutAdapter implements ConstraintCatalogOutPort {
 
-    private static final Comparator<ConstraintDescriptor> HARD_BEFORE_SOFT =
-            Comparator.comparingInt(descriptor ->
-                    ConferenceConstraintProvider.HARD.equals(descriptor.type()) ? 0 : 1);
+    private static final Comparator<ConstraintDescriptor> BY_SCORE_LEVEL =
+            Comparator.comparingInt(descriptor -> scoreLevelRank(descriptor.type()));
+
+    /**
+     * Ranks a constraint group by its lexicographic score level so the catalogue always lists the
+     * most important level first: HARD before MEDIUM before SOFT.
+     */
+    private static int scoreLevelRank(final String type) {
+        if (ConferenceConstraintProvider.HARD.equals(type)) {
+            return 0;
+        }
+        if (ConferenceConstraintProvider.MEDIUM.equals(type)) {
+            return 1;
+        }
+        return 2;
+    }
 
     private final List<ConstraintDescriptor> constraints;
     private final String constraintSource;
@@ -62,7 +75,7 @@ public class TimefoldConstraintCatalogOutAdapter implements ConstraintCatalogOut
     private static List<ConstraintDescriptor> readConstraints() {
         final List<ConstraintDescriptor> descriptors = constraintMetaModel().getConstraints().stream()
                 .map(TimefoldConstraintCatalogOutAdapter::toDescriptor)
-                .sorted(HARD_BEFORE_SOFT)
+                .sorted(BY_SCORE_LEVEL)
                 .toList();
         log.info("Derived {} constraints from the Timefold constraint meta model", descriptors.size());
         return descriptors;
@@ -71,14 +84,14 @@ public class TimefoldConstraintCatalogOutAdapter implements ConstraintCatalogOut
     private static ConstraintMetaModel constraintMetaModel() {
         final SolverFactory<ConferenceSolution> solverFactory =
                 SolverFactory.create(ConferenceSolverConfig.create());
-        final InnerScoreDirectorFactory<ConferenceSolution, HardSoftScore> scoreDirectorFactory =
+        final InnerScoreDirectorFactory<ConferenceSolution, HardMediumSoftScore> scoreDirectorFactory =
                 ((DefaultSolverFactory<ConferenceSolution>) solverFactory).getScoreDirectorFactory();
-        return ((AbstractConstraintStreamScoreDirectorFactory<ConferenceSolution, HardSoftScore>)
+        return ((AbstractConstraintStreamScoreDirectorFactory<ConferenceSolution, HardMediumSoftScore>)
                 scoreDirectorFactory).getConstraintMetaModel();
     }
 
     private static ConstraintDescriptor toDescriptor(final Constraint constraint) {
-        final HardSoftScore weight = constraint.getConstraintWeight();
+        final HardMediumSoftScore weight = constraint.getConstraintWeight();
         return new ConstraintDescriptor(
                 constraint.getConstraintRef().constraintName(),
                 constraint.getConstraintGroup(),

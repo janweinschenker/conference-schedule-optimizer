@@ -88,8 +88,8 @@ final class PlanningSolutionRenderer {
         if (score == null) {
             return "unknown (not solved)";
         }
-        return "%dhard/%dsoft, feasible=%s".formatted(
-                score.hardScore(), score.softScore(), score.feasible());
+        return "%dhard/%dmedium/%dsoft, feasible=%s".formatted(
+                score.hardScore(), score.mediumScore(), score.softScore(), score.feasible());
     }
 
     private static String renderMatches(final List<ConstraintMatch> matches) {
@@ -97,8 +97,8 @@ final class PlanningSolutionRenderer {
             return "none";
         }
         return matches.stream()
-                .map(match -> "'%s' (%dhard/%dsoft)".formatted(
-                        match.constraintName(), match.hardScore(), match.softScore()))
+                .map(match -> "'%s' (%dhard/%dmedium/%dsoft)".formatted(
+                        match.constraintName(), match.hardScore(), match.mediumScore(), match.softScore()))
                 .reduce((a, b) -> a + ", " + b)
                 .orElse("none");
     }

@@ -23,6 +23,7 @@ public class PlanningSolutionEntity extends BaseEntity {
     private Long id;
 
     private Integer hardScore;
+    private Integer mediumScore;
     private Integer softScore;
     private Boolean feasible;
 

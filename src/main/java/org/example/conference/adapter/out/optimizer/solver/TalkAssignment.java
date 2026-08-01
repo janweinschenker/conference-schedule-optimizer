@@ -9,6 +9,8 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
+import java.time.LocalTime;
+
 /**
  * Timefold planning entity: a talk whose {@link #timeslot} is chosen by the solver.
  * <p>
@@ -18,6 +20,13 @@ import lombok.Setter;
  * When {@link #pinned} is {@code true} the {@link #timeslot} is pre-set and locked: the solver is
  * forbidden to reassign it. This backs the preset-pinning feature (a talk pinned to a start time,
  * and optionally a room, that matches an existing timeslot).
+ * <p>
+ * The {@link #timeslot} variable {@linkplain PlanningVariable#allowsUnassigned() allows unassigned}
+ * values: when the conference is over-booked (more talks than bookable slots) an excess talk is
+ * left with a {@code null} timeslot rather than being forced to double-book an occupied slot. That
+ * over-booking then surfaces as an unscheduled talk (see the medium-level {@code talkNotScheduled}
+ * constraint) instead of an unsolvable hard timeslot conflict. Dropping a talk therefore always
+ * outranks any soft-level packing gain, because medium is weighed before soft.
  */
 @PlanningEntity
 @Getter
@@ -37,6 +46,14 @@ public class TalkAssignment {
     @PlanningPin
     private boolean pinned;
 
-    @PlanningVariable
+    @PlanningVariable(allowsUnassigned = true)
     private SolverTimeslot timeslot;
+
+    /**
+     * Optional requested start time (a "time preset") that is honored by the hard
+     * {@code timePresetHonored} constraint rather than by pinning, so the solver still gets to
+     * choose the room. {@code null} when the talk carries no time preset. Declared last so the
+     * Lombok {@code @AllArgsConstructor} accepts it as the trailing argument.
+     */
+    private LocalTime timePreset;
 }

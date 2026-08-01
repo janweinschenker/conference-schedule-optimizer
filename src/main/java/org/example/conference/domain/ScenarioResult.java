@@ -27,6 +27,13 @@ public record ScenarioResult(
     }
 
     /**
+     * @return medium-score change (scenario minus baseline); positive means fewer unscheduled talks
+     */
+    public int mediumDelta() {
+        return scenario.mediumScore() - baseline.mediumScore();
+    }
+
+    /**
      * @return soft-score change (scenario minus baseline); positive means a better soft score
      */
     public int softDelta() {
@@ -34,9 +41,24 @@ public record ScenarioResult(
     }
 
     /**
-     * @return {@code true} if the scenario is at least as good as the baseline on both score levels
+     * Judges the scenario the same way the solver itself ranks solutions: <em>lexicographically</em>,
+     * hard before medium before soft. The first level that differs decides, so trading any amount of
+     * soft score for a single hard point is an improvement, and losing a hard point is never
+     * redeemed by a soft gain.
+     * <p>
+     * A Pareto rule ("better on one level, worse on none") would be wrong here: it would report a
+     * move that removes a hard conflict at some soft cost as "not an improvement", even though
+     * Timefold would strictly prefer it.
+     *
+     * @return {@code true} if the scenario score outranks the baseline score
      */
     public boolean improved() {
-        return hardDelta() >= 0 && softDelta() >= 0 && (hardDelta() > 0 || softDelta() > 0);
+        if (hardDelta() != 0) {
+            return hardDelta() > 0;
+        }
+        if (mediumDelta() != 0) {
+            return mediumDelta() > 0;
+        }
+        return softDelta() > 0;
     }
 }

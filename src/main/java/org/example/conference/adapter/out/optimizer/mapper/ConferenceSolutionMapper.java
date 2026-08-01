@@ -1,7 +1,7 @@
 package org.example.conference.adapter.out.optimizer.mapper;
 
 import ai.timefold.solver.core.api.score.ScoreExplanation;
-import ai.timefold.solver.core.api.score.buildin.hardsoft.HardSoftScore;
+import ai.timefold.solver.core.api.score.buildin.hardmediumsoft.HardMediumSoftScore;
 import ai.timefold.solver.core.api.score.constraint.ConstraintMatchTotal;
 import ai.timefold.solver.core.api.score.constraint.Indictment;
 import org.example.conference.adapter.out.optimizer.solver.ConferenceSolution;
@@ -53,12 +53,12 @@ public final class ConferenceSolutionMapper {
      */
     public static PlanningSolution toDomain(final ConferenceSolution solved,
                                             final PlanningSolution original,
-                                            final ScoreExplanation<ConferenceSolution, HardSoftScore> explanation) {
+                                            final ScoreExplanation<ConferenceSolution, HardMediumSoftScore> explanation) {
         final Map<Long, Talk> originalTalks = original.getTalks().stream()
                 .collect(Collectors.toMap(Talk::id, Function.identity()));
         final Map<Long, Timeslot> originalTimeslots = original.getTimeslots().stream()
                 .collect(Collectors.toMap(Timeslot::id, Function.identity()));
-        final Map<Object, Indictment<HardSoftScore>> indictments = explanation.getIndictmentMap();
+        final Map<Object, Indictment<HardMediumSoftScore>> indictments = explanation.getIndictmentMap();
 
         final List<Talk> assignedTalks = solved.getTalks().stream()
                 .map(assignment -> toExplainedTalk(assignment, originalTalks, originalTimeslots, indictments))
@@ -85,14 +85,14 @@ public final class ConferenceSolutionMapper {
     private static Talk toExplainedTalk(final TalkAssignment assignment,
                                         final Map<Long, Talk> originalTalks,
                                         final Map<Long, Timeslot> originalTimeslots,
-                                        final Map<Object, Indictment<HardSoftScore>> indictments) {
+                                        final Map<Object, Indictment<HardMediumSoftScore>> indictments) {
         final Timeslot assignedTimeslot = assignment.getTimeslot() == null
                 ? null
                 : originalTimeslots.get(assignment.getTimeslot().getId());
 
-        final Indictment<HardSoftScore> indictment = indictments.get(assignment);
+        final Indictment<HardMediumSoftScore> indictment = indictments.get(assignment);
         final Score score = indictment == null
-                ? new Score(0, 0, true)
+                ? new Score(0, 0, 0, true)
                 : toScore(indictment.getScore());
         final List<ConstraintMatch> matches = indictment == null
                 ? List.of()
@@ -125,23 +125,30 @@ public final class ConferenceSolutionMapper {
                 talk.flipchartRequired(),
                 talk.favorites(),
                 pinnedTimeslot != null,
-                pinnedTimeslot);
+                pinnedTimeslot,
+                talk.timePreset());
     }
 
     /**
-     * Resolves a talk's optional pin (start time, optionally a room) to a concrete solver timeslot.
-     * The match is on exact start time; when {@code roomPreset} is set the room must match too.
-     * Returns {@code null} when the talk has no time preset or no matching timeslot exists, in which
-     * case the preset is ignored and the solver assigns the talk freely.
+     * Resolves a talk's preset to a concrete solver timeslot to pin, but only when it uniquely and
+     * immovably identifies one - i.e. when <em>both</em> a start time and a room are requested and a
+     * timeslot matches both.
+     * <p>
+     * A time-only preset (no room) deliberately does <em>not</em> pin: pinning it would lock the
+     * talk to the first matching timeslot, and two talks sharing a start time would both pin to the
+     * same immovable slot - an unsolvable hard conflict. Its start time is instead honored by the
+     * hard {@code timePresetHonored} constraint, leaving the room free for the solver to choose.
+     * <p>
+     * Returns {@code null} (no pin) when the talk has no time preset, no room preset, or no timeslot
+     * matches both the requested start time and room.
      */
     private static SolverTimeslot matchPreset(final Talk talk, final List<SolverTimeslot> timeslots) {
-        if (talk.timePreset() == null) {
+        if (talk.timePreset() == null || talk.roomPreset() == null) {
             return null;
         }
         return timeslots.stream()
                 .filter(timeslot -> talk.timePreset().equals(timeslot.getStart()))
-                .filter(timeslot -> talk.roomPreset() == null
-                        || talk.roomPreset().equals(timeslot.getRoom()))
+                .filter(timeslot -> talk.roomPreset().equals(timeslot.getRoom()))
                 .findFirst()
                 .orElse(null);
     }
@@ -168,22 +175,24 @@ public final class ConferenceSolutionMapper {
                 matches);
     }
 
-    private static Score toScore(final HardSoftScore score) {
-        return new Score(score.hardScore(), score.softScore(), score.isFeasible());
+    private static Score toScore(final HardMediumSoftScore score) {
+        return new Score(score.hardScore(), score.mediumScore(), score.softScore(), score.isFeasible());
     }
 
     private static ConstraintMatch toConstraintMatch(
-            final ai.timefold.solver.core.api.score.constraint.ConstraintMatch<HardSoftScore> match) {
+            final ai.timefold.solver.core.api.score.constraint.ConstraintMatch<HardMediumSoftScore> match) {
         return new ConstraintMatch(
                 match.getConstraintRef().constraintName(),
                 match.getScore().hardScore(),
+                match.getScore().mediumScore(),
                 match.getScore().softScore());
     }
 
-    private static ConstraintMatch toConstraintMatch(final ConstraintMatchTotal<HardSoftScore> total) {
+    private static ConstraintMatch toConstraintMatch(final ConstraintMatchTotal<HardMediumSoftScore> total) {
         return new ConstraintMatch(
                 total.getConstraintRef().constraintName(),
                 total.getScore().hardScore(),
+                total.getScore().mediumScore(),
                 total.getScore().softScore());
     }
 }

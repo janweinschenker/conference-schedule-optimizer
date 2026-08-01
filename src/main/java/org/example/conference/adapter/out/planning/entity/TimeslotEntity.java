@@ -27,9 +27,6 @@ public class TimeslotEntity extends BaseEntity {
     LocalTime end;
     int seats;
 
-    @OneToOne(mappedBy = "timeslot")
-    TalkEntity talk;
-
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "planning_solution_id")
     PlanningSolutionEntity planningSolution;

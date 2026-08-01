@@ -40,8 +40,8 @@ public class PersistenceOutAdapter implements PersistenceOutPort {
     public PlanningSolution save(final PlanningSolution solution) {
         final PlanningSolutionEntity entity = toNewEntity(solution);
         final PlanningSolutionEntity saved = planningSolutionRepository.save(entity);
-        log.info("Persisted planning solution {} with score {}hard/{}soft",
-                saved.getId(), saved.getHardScore(), saved.getSoftScore());
+        log.info("Persisted planning solution {} with score {}hard/{}medium/{}soft",
+                saved.getId(), saved.getHardScore(), saved.getMediumScore(), saved.getSoftScore());
         return TalkEntityMapper.INSTANCE.toDomain(saved);
     }
 
@@ -110,6 +110,7 @@ public class PersistenceOutAdapter implements PersistenceOutPort {
             return;
         }
         entity.setHardScore(score.hardScore());
+        entity.setMediumScore(score.mediumScore());
         entity.setSoftScore(score.softScore());
         entity.setFeasible(score.feasible());
     }

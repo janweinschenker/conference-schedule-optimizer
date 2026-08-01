@@ -29,18 +29,20 @@ class TimefoldConstraintCatalogOutAdapterTest {
                         "Room capacity exceeded",
                         "Two talks in the same timeslot",
                         "Speaker double-booked in overlapping timeslots",
-                        "Minimize wasted seats");
+                        "Talk not at its requested start time",
+                        "Minimize wasted seats",
+                        "Talk left unscheduled");
     }
 
     @Test
-    @DisplayName("listConstraints_shouldListHardConstraintsBeforeSoftOnes")
-    void listConstraints_shouldOrderHardBeforeSoft() {
+    @DisplayName("listConstraints_shouldListHardThenMediumThenSoftConstraints")
+    void listConstraints_shouldOrderHardBeforeMediumBeforeSoft() {
         // when
         final List<ConstraintDescriptor> constraints = sut.listConstraints();
 
         // then
         assertThat(constraints).extracting(ConstraintDescriptor::type)
-                .containsExactly("HARD", "HARD", "HARD", "HARD", "HARD", "SOFT");
+                .containsExactly("HARD", "HARD", "HARD", "HARD", "HARD", "HARD", "MEDIUM", "SOFT");
     }
 
     @Test

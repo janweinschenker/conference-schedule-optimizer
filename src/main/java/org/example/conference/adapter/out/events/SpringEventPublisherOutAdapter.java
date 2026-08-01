@@ -40,8 +40,10 @@ public class SpringEventPublisherOutAdapter implements SolutionEventOutPort {
     private SolutionChangedEvent toEvent(final PlanningSolution solution) {
         final Score score = solution.getScore();
         final int hardScore = score != null ? score.hardScore() : 0;
+        final int mediumScore = score != null ? score.mediumScore() : 0;
         final int softScore = score != null ? score.softScore() : 0;
         final boolean feasible = score != null && score.feasible();
-        return new SolutionChangedEvent(solution.getId(), hardScore, softScore, feasible, Instant.now());
+        return new SolutionChangedEvent(solution.getId(), hardScore, mediumScore, softScore,
+                feasible, Instant.now());
     }
 }

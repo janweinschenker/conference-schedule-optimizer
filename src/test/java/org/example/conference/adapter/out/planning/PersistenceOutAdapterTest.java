@@ -49,12 +49,12 @@ class PersistenceOutAdapterTest {
         final Talk talk = new Talk(
                 1L, Duration.ofMinutes(45), "Reactive Java", "Speaker 1",
                 false, false, 40, null, null, null, timeslot, null, null, null, null,
-                new Score(0, -60, true),
-                List.of(new ConstraintMatch("Minimize wasted seats", 0, -60)));
+                new Score(0, 0, -60, true),
+                List.of(new ConstraintMatch("Minimize wasted seats", 0, 0, -60)));
         final PlanningSolution solution = new PlanningSolution(
                 0L, List.of(timeslot), List.of(talk), null, null, null, null,
-                new Score(0, -60, true),
-                List.of(new ConstraintMatch("Minimize wasted seats", 0, -60)));
+                new Score(0, 0, -60, true),
+                List.of(new ConstraintMatch("Minimize wasted seats", 0, 0, -60)));
 
         when(planningSolutionRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
@@ -104,7 +104,7 @@ class PersistenceOutAdapterTest {
         // then
         assertThat(result).isPresent();
         assertThat(result.get().getId()).isEqualTo(42L);
-        assertThat(result.get().getScore()).isEqualTo(new Score(0, -10, true));
+        assertThat(result.get().getScore()).isEqualTo(new Score(0, 0, -10, true));
     }
 
     @Test

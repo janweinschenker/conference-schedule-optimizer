@@ -45,6 +45,7 @@ public final class McpViewMapper {
                 toScoreView(result.baseline()),
                 toScoreView(result.scenario()),
                 result.hardDelta(),
+                result.mediumDelta(),
                 result.softDelta(),
                 result.improved());
     }
@@ -80,7 +81,8 @@ public final class McpViewMapper {
         if (score == null) {
             return null;
         }
-        return new SolutionView.ScoreView(score.hardScore(), score.softScore(), score.feasible());
+        return new SolutionView.ScoreView(score.hardScore(), score.mediumScore(),
+                score.softScore(), score.feasible());
     }
 
     private static String toText(final Object value) {

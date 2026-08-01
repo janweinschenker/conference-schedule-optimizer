@@ -58,7 +58,7 @@ class PlanningSolutionWorkflowTest {
         final PlanningSolution optimizerResult = new PlanningSolution();
         final PlanningSolution saved = new PlanningSolution();
         saved.setId(42L);
-        saved.setScore(new Score(0, -10, true));
+        saved.setScore(new Score(0, 0, -10, true));
         when(manageTalkPresetInPort.getAll()).thenReturn(talkPresets);
         when(manageTimeslotPresetInPort.getAll()).thenReturn(timeslotPresets);
         when(planningUsecaseInPort.optimize(talkPresets, timeslotPresets)).thenReturn(optimizerResult);

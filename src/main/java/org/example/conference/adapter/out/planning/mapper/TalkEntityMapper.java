@@ -19,11 +19,12 @@ public interface TalkEntityMapper {
 
     @Mapping(target = "id", ignore = true)
     @Mapping(target = "hardScore", source = "score.hardScore")
+    @Mapping(target = "mediumScore", source = "score.mediumScore")
     @Mapping(target = "softScore", source = "score.softScore")
     @Mapping(target = "feasible", source = "score.feasible")
     TalkEntity toEntity(Talk talk);
 
-    @Mapping(target = "score", expression = "java(toScore(entity.getHardScore(), entity.getSoftScore(), entity.getFeasible()))")
+    @Mapping(target = "score", expression = "java(toScore(entity.getHardScore(), entity.getMediumScore(), entity.getSoftScore(), entity.getFeasible()))")
     @Mapping(target = "planningSolution", ignore = true)
     Talk toDomain(TalkEntity entity);
 
@@ -36,11 +37,12 @@ public interface TalkEntityMapper {
 
     @Mapping(target = "id", ignore = true)
     @Mapping(target = "hardScore", source = "score.hardScore")
+    @Mapping(target = "mediumScore", source = "score.mediumScore")
     @Mapping(target = "softScore", source = "score.softScore")
     @Mapping(target = "feasible", source = "score.feasible")
     PlanningSolutionEntity toEntity(PlanningSolution planningSolution);
 
-    @Mapping(target = "score", expression = "java(toScore(entity.getHardScore(), entity.getSoftScore(), entity.getFeasible()))")
+    @Mapping(target = "score", expression = "java(toScore(entity.getHardScore(), entity.getMediumScore(), entity.getSoftScore(), entity.getFeasible()))")
     PlanningSolution toDomain(PlanningSolutionEntity entity);
 
     @Mapping(target = "id", ignore = true)
@@ -50,11 +52,14 @@ public interface TalkEntityMapper {
 
     ConstraintMatch toDomain(ConstraintMatchEntity entity);
 
-    default Score toScore(final Integer hardScore, final Integer softScore, final Boolean feasible) {
+    default Score toScore(final Integer hardScore, final Integer mediumScore,
+                          final Integer softScore, final Boolean feasible) {
         if (hardScore == null || softScore == null || feasible == null) {
             return null;
         }
-        return new Score(hardScore, softScore, feasible);
+        // medium_score is nullable and was added after hard/soft/feasible; a legacy row solved
+        // before the migration has no medium score, which is equivalent to "nothing unscheduled" (0).
+        return new Score(hardScore, mediumScore == null ? 0 : mediumScore, softScore, feasible);
     }
 
     /**

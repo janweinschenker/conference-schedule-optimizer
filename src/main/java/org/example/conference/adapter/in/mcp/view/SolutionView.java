@@ -15,7 +15,7 @@ public record SolutionView(
         List<TimeslotView> timeslots,
         List<TalkView> talks) {
 
-    public record ScoreView(int hardScore, int softScore, boolean feasible) {
+    public record ScoreView(int hardScore, int mediumScore, int softScore, boolean feasible) {
     }
 
     /**

@@ -113,7 +113,8 @@ class OptimizerOutAdapterTest {
     @DisplayName("optimize should keep a pinned talk in its preset timeslot even when a better one exists")
     void optimize_shouldHonorPinWhenPresetMatchesTimeslot() {
         // given: an exact-fit room at 09:00 (the solver would normally prefer it) and an
-        // oversized room at 10:00; the talk is pinned to the 10:00 slot and must stay there.
+        // oversized room ("Room 2") at 10:00; the talk is pinned to the 10:00 Room 2 slot (both a
+        // time and a room preset are required to pin) and must stay there.
         final Timeslot exactFitNine = new Timeslot(
                 1L, "Room 1", LocalTime.of(9, 0), LocalTime.of(10, 0), 40,
                 null, false, false, null, null, null, null, null);
@@ -123,7 +124,7 @@ class OptimizerOutAdapterTest {
 
         final Talk pinnedTalk = new Talk(
                 1L, Duration.ofMinutes(45), "Reactive Java", "Speaker 1",
-                false, false, 40, LocalTime.of(10, 0), null,
+                false, false, 40, LocalTime.of(10, 0), "Room 2",
                 null, null, null, null, null, null, null, null);
 
         final PlanningSolution unsolved = new PlanningSolution(

@@ -107,18 +107,22 @@ submodule, then rebuild. Run `git submodule update --init` after cloning.
 **Solver mapping:** before a run, `TalkPreset`/`TimeslotPreset` (user-maintained) are turned into
 `Talk`/`Timeslot` planning facts. In the solver model, `TalkAssignment` is the `@PlanningEntity`
 whose planning variable is the assigned `SolverTimeslot`; `ConferenceSolution` is the
-`@PlanningSolution` holding a `HardSoftScore`.
+`@PlanningSolution` holding a `HardMediumSoftScore`. The planning variable
+[allows unassigned values](#42-score-levels-instead-of-magic-weights), so an over-booked conference
+leaves surplus talks without a timeslot instead of becoming unsolvable.
 
-**Constraints** (`ConferenceConstraintProvider`, `HardSoftScore`):
+**Constraints** (`ConferenceConstraintProvider`, `HardMediumSoftScore`):
 
-| Constraint                           | Type | Rule                                                      |
-|--------------------------------------|------|-----------------------------------------------------------|
-| Beamer required but not available    | hard | talk needs a beamer the room lacks                        |
-| Flipchart required but not available | hard | talk needs a flipchart the room lacks                     |
-| Room capacity exceeded               | hard | `favorites > seats` (penalized by the overflow)           |
-| Two talks in the same timeslot       | hard | no timeslot double-booking                                |
-| Speaker double-booked                | hard | one speaker, two timeslots that overlap in time           |
-| Minimize wasted seats                | soft | penalize `seats − favorites` (prefer close-fitting rooms) |
+| Constraint                           | Type   | Rule                                                      |
+|--------------------------------------|--------|-----------------------------------------------------------|
+| Beamer required but not available    | hard   | talk needs a beamer the room lacks                        |
+| Flipchart required but not available | hard   | talk needs a flipchart the room lacks                     |
+| Room capacity exceeded               | hard   | `favorites > seats` (penalized by the overflow)           |
+| Two talks in the same timeslot       | hard   | no timeslot double-booking                                |
+| Speaker double-booked                | hard   | one speaker, two timeslots that overlap in time           |
+| Time preset honored                  | hard   | a requested start time must be met (room stays free)      |
+| Talk left unscheduled                | medium | penalize a talk with no timeslot by its `favorites`       |
+| Minimize wasted seats                | soft   | penalize `seats − favorites` (prefer close-fitting rooms) |
 
 Every constraint is declared with Timefold's `asConstraintDescribed(name, description, group)`, so
 its human-readable rationale lives **next to the code that implements it**. See
@@ -128,8 +132,10 @@ its human-readable rationale lives **next to the code that implements it**. See
 It flows preset → planned `Talk` → solver, and is surfaced in the UI.
 
 > **Not yet implemented (planned for the talk):** *variable / weighted* constraints. Weights are
-> currently fixed (`ONE_HARD` / `ONE_SOFT`). Making weights configurable — and letting the AI agent
-> tune them — is a key part of the intended demo.
+> currently fixed (`ONE_HARD` / `ONE_MEDIUM` / `ONE_SOFT`) and the ranking between competing goals is
+> expressed by the score *level* rather than by a magic multiplier (see
+> [§ 4.2](#42-score-levels-instead-of-magic-weights)). Making weights configurable — and letting the
+> AI agent tune them — is a key part of the intended demo.
 
 ### 4.1 Self-describing constraints (single source of truth)
 
@@ -156,8 +162,36 @@ that the speaker-overlap check is a half-open interval test. Handing the model t
 answer precise "how much / why exactly" questions without anyone maintaining a parallel prose copy.
 
 **Explainability data:** after solving, each `Talk` and the `PlanningSolution` carry a `Score`
-(`hardScore`, `softScore`, `feasible`) and a `List<ConstraintMatch>` (`constraintName`, `hardScore`,
-`softScore`). These are **persisted** and exposed via REST.
+(`hardScore`, `mediumScore`, `softScore`, `feasible`) and a `List<ConstraintMatch>`
+(`constraintName`, `hardScore`, `mediumScore`, `softScore`). These are **persisted** and exposed via
+REST.
+
+### 4.2 Score levels instead of magic weights
+
+Two goals collided: *schedule every talk* and *pack rooms efficiently*. With both on the soft level
+they compete numerically, so the solver would drop a perfectly schedulable talk whenever its
+`favorites` happened to be smaller than the wasted seats it caused. The usual quick fix — multiply
+one penalty by a big constant — is exactly the anti-pattern Timefold warns about: the constant is
+a guess, it silently breaks when the input scales, and nobody can explain it on stage.
+
+The relationship is not numeric, it is **lexicographic**: no amount of tidy room packing justifies
+cancelling a talk. Timefold expresses that directly with a third score level, so the constraint
+weights stay at a plain `ONE_HARD` / `ONE_MEDIUM` / `ONE_SOFT`:
+
+| Level  | Question it answers                | Beaten by |
+|--------|------------------------------------|-----------|
+| hard   | Is this schedule even legal?       | nothing   |
+| medium | How much of the conference fits?   | hard      |
+| soft   | How well do the rooms fit?         | hard, medium |
+
+A run with 8 talks and 7 bookable timeslots now scores `0hard/-105medium/-369soft` and stays
+**feasible**: the single dropped talk is the one with the fewest `favorites` (105), because
+`talkNotScheduled` penalizes by `favorites`. Overflow is a ranked, explainable outcome rather than an
+error.
+
+This shape flows all the way through: `ScenarioResult.improved()` compares baseline and scenario
+level by level (not Pareto-style), so a what-if move that fixes a hard conflict at a soft cost is
+correctly reported as an improvement — the same ordering the solver itself uses.
 
 ---
 
@@ -170,9 +204,14 @@ answer precise "how much / why exactly" questions without anyone maintaining a p
     - `V1_0_2__create_presets.sql`
     - `V1_0_3__planning_solution_fk.sql`
     - `V1_0_4__talk_preset_favorites.sql` (adds `favorites INT NOT NULL DEFAULT 0`)
-- Scores map directly onto entity columns (`hardScore`, `softScore`, `feasible`) on both the talk
-  and planning-solution entities. `ConstraintMatch` is its own entity, `@ManyToOne` to both
-  `PlanningSolution` and `Talk`.
+    - `V1_0_5__talk_preset_pinning.sql`
+    - `V1_0_6__drop_talk_timeslot_unique.sql` (replaces `UQ_talk_timeslot_id` with a plain index, so
+      an infeasible schedule can be stored and shown as infeasible rather than crashing the save)
+    - `V1_0_7__add_medium_score.sql` (adds `medium_score` to `planning_solution`, `talk` and
+      `constraint_match`; nullable, like its hard/soft siblings, since unsolved rows have no score)
+- Scores map directly onto entity columns (`hardScore`, `mediumScore`, `softScore`, `feasible`) on
+  both the talk and planning-solution entities. `ConstraintMatch` is its own entity, `@ManyToOne` to
+  both `PlanningSolution` and `Talk`.
 - Schema `conference`; sequences with `allocationSize = 50`; `BaseEntity` provides JPA auditing
   (`created`, `updated`, `createdBy`, `updatedBy`).
 
@@ -377,7 +416,8 @@ curl -sS -X POST http://localhost:8080/mcp \
 
 **Planned**
 
-- **Variable / weighted constraints** the agent can tune (replace fixed `ONE_HARD`/`ONE_SOFT`), plus
+- **Variable / weighted constraints** the agent can tune (replace the fixed
+  `ONE_HARD`/`ONE_MEDIUM`/`ONE_SOFT` weights), plus
   an MCP tool to adjust the weights and re-solve.
 
 ---

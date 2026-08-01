@@ -12,10 +12,11 @@ import java.time.Instant;
  *
  * @param solutionId the id of the persisted solution (never null once saved)
  * @param hardScore  the hard-constraint score (0 means all hard constraints satisfied)
+ * @param mediumScore the medium-constraint score (0 means no schedulable talk was left unscheduled)
  * @param softScore  the soft-constraint score (closer to 0 is better)
  * @param feasible   true if no hard constraint is broken
  * @param occurredAt when the change was published, for client-side ordering/deduplication
  */
-public record SolutionChangedEvent(Long solutionId, int hardScore, int softScore,
+public record SolutionChangedEvent(Long solutionId, int hardScore, int mediumScore, int softScore,
                                    boolean feasible, Instant occurredAt) {
 }
