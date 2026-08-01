@@ -316,8 +316,27 @@ mvn clean verify                     # build + tests (regenerates API + MapStruc
 mvn spring-boot:run                  # start on :8080  (Swagger UI at /swagger-ui/index.html)
 ```
 
-Requires Java 25. A local **SQL Server** must be reachable (connection configured via
-`application.yml` / `.env`). Flyway applies migrations on startup.
+Requires Java 25. A local **SQL Server** must be reachable. Flyway applies migrations on startup.
+
+**Configuration (`.env`).** `application.yml` declares
+`spring.config.import: optional:file:.env[.properties]`, so `.env` is read as a **properties file**,
+not as shell environment variables. Only keys that `application.yml` references by exact name with a
+`${...}` placeholder have any effect — relaxed binding (`SPRING_DATASOURCE_URL` →
+`spring.datasource.url`) applies to real environment variables only, so such keys are silently
+ignored. The live keys are:
+
+| Key | Feeds |
+|-----|-------|
+| `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` | `spring.datasource.*` (Hibernate/JPA) |
+| `FLYWAY_URL`, `FLYWAY_USER`, `FLYWAY_PASSWORD` | `spring.flyway.*` |
+| `OPENAI_API_KEY`, `OPENAI_ORG_ID`, `OPENAI_PROJECT_ID` | Spring AI |
+| `SPRING_AI_OPENAI_CHAT_OPTIONS_MODEL` | the chat model (other chat options are literal in `application.yml`) |
+| `MCP_SERVER_ENABLED` | whether `/mcp` is exposed |
+
+`DB_URL` and `FLYWAY_URL` must address the **same** database. `DB_URL` defaults to
+`...databaseName=master`, so omitting it lets Flyway migrate the real database while every JPA query
+fails against `master` with `Invalid object name 'conference.planning_solution'`. Use
+`encrypt=true;trustServerCertificate=true` for the container's self-signed certificate.
 
 Useful test commands:
 
