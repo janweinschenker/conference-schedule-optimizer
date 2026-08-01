@@ -195,6 +195,50 @@ Base path `/v1`. Two tags: **preset** and **planningsolution**.
   (`PlanningSolutionWorkflow.createPlanningSolution()` is `@Async`) and returns immediately.
 - `GET /v1/planningsolution/latest` → newest solution incl. all talks, timeslots, scores and
   constraint matches; **404** if none exists yet.
+- `GET /v1/planningsolution/events` → **Server-Sent Events** stream (see §6.1). Hand-written
+  controller, deliberately kept out of the OpenAPI spec (the generator has no SSE concept).
+
+### 6.1 Live updates via Server-Sent Events
+
+Solving is asynchronous, so `POST /v1/planningsolution` returns **202** long before a schedule
+exists. Rather than have the UI poll, the backend pushes a `solution-changed` event the moment a new
+solution is persisted, and the frontend refetches.
+
+The chain is deliberately simple and fully in-process:
+
+```
+PlanningSolutionWorkflow  --save()-->  PersistenceOutAdapter   (@Transactional — commits here)
+         |
+         +-- solutionEventOutPort.solutionSaved(saved)   <-- published AFTER commit
+                       |
+         SpringEventPublisherOutAdapter --> ApplicationEventPublisher
+                       |
+         SolutionEventsRestInAdapter (@EventListener) --> SseEmitterRegistry.broadcast(...)
+                       |
+                  browser EventSource
+```
+
+Details worth knowing:
+
+- The event is published **after `save()` returns**. `@Transactional` sits on
+  `PersistenceOutAdapter.save()` and the workflow itself is *not* transactional, so the commit has
+  already happened. A `@TransactionalEventListener` would therefore never fire — there is no active
+  transaction at publish time. A plain `@EventListener` is the correct choice.
+- The workflow publishes the **saved** instance, not the optimizer's return value: only the saved one
+  carries a database id.
+- Emitters have a **5-minute** timeout, so clients must reconnect (`EventSource` does this natively).
+  A comment-only `:ping` heartbeat every 20 s keeps proxies from closing idle connections.
+
+**Why not let the database trigger the event?** That was the original idea, and it was investigated
+against the real container rather than the docs. Azure SQL Edge has no CDC and no Change Tracking,
+and Service Broker — the one working notification mechanism — **cannot be enabled on `master`**,
+which is the database this app uses. PostgreSQL would make this genuinely easy (one `pg_notify`
+trigger function, broadcast to all listeners); MariaDB cannot do it at all. Since this is a
+conference showcase, publishing in code after `save()` is the honest, simple choice.
+
+`SolutionEventOutPort` is the seam that keeps that door open: swapping the in-process publisher for a
+`LISTEN/NOTIFY` or Service Broker adapter would not touch a single line of the application core —
+*weiter gedacht*.
 
 ---
 
