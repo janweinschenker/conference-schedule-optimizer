@@ -14,7 +14,8 @@ import org.jspecify.annotations.NullMarked;
  *     <li>Hard: the room must seat at least as many attendees as favorited the talk.</li>
  *     <li>Hard: two talks must not share the same timeslot.</li>
  *     <li>Hard: a speaker must not be assigned to overlapping timeslots.</li>
- *     <li>Hard: a talk with a requested start time must be scheduled at that time.</li>
+ *     <li>Hard: a talk with a requested start time and/or room must be scheduled at that time
+ *     and/or in that room.</li>
  *     <li>Medium: avoid leaving a talk unscheduled, weighted by how many favorited it.</li>
  *     <li>Soft: prefer rooms that fit closely (minimize wasted seats).</li>
  * </ul>
@@ -106,27 +107,63 @@ public class ConferenceConstraintProvider implements ConstraintProvider {
     }
 
     /**
-     * Hard: a talk that requests a specific start time (a "time preset") must be scheduled in a
-     * timeslot that starts at exactly that time.
+     * Hard: a talk that requests a specific start time (a "time preset") and/or a specific room (a
+     * "room preset") must be scheduled in a timeslot that matches every request it made.
      * <p>
      * A time preset used to be enforced by pinning the talk to a concrete timeslot before solving.
      * That was wrong for a time-only preset (no room requested): two talks wanting the same start
      * time were both pinned to the <em>same</em> timeslot and, being immovable, could never be
-     * pulled apart - an unsolvable hard timeslot conflict. Enforcing the start time as a hard
-     * constraint instead leaves the room choice to the solver, so the talks can share a start time
-     * in different rooms while still landing exactly when the organizer asked. Unassigned talks are
-     * excluded via {@code forEach} (leaving an over-booked talk unscheduled is handled separately by
-     * {@code talkNotScheduled}). Flat penalty of 1 hard point per talk placed at the wrong time.
+     * pulled apart - an unsolvable hard timeslot conflict. Enforcing the requests as a hard
+     * constraint instead leaves the free part of the choice (the room for a time-only preset, the
+     * time for a room-only preset) to the solver, so the talks can share a start time in different
+     * rooms while still landing exactly where the organizer asked. Unassigned talks are excluded via
+     * {@code forEach} (leaving an over-booked talk unscheduled is handled separately by
+     * {@code talkNotScheduled}). A requested room that names no room in the conference is dropped to
+     * {@code null} at mapping time and therefore silently ignored here. The penalty is the number of
+     * unmet presets (1 for a wrong time, 1 for a wrong room, 2 when both are wrong).
+     * <p>
+     * A request can be unsatisfiable in combination even though each part is individually valid -
+     * e.g. an existing room whose every timeslot starts at a different time than the requested one,
+     * or a room too small for the talk. The solver then has to break something, and because leaving
+     * the talk unscheduled costs only medium points while breaking this rule costs hard points, it
+     * will drop the talk rather than place it against the request.
      */
     Constraint timePresetHonored(final ConstraintFactory factory) {
         return factory.forEach(TalkAssignment.class)
-                .filter(talk -> talk.getTimePreset() != null
-                        && !talk.getTimePreset().equals(talk.getTimeslot().getStart()))
-                .penalize(HardMediumSoftScore.ONE_HARD)
-                .asConstraintDescribed("Talk not at its requested start time", """
-                        A talk that requests a specific start time must be scheduled in a timeslot \
-                        that starts at exactly that time; the room is still chosen by the solver. \
-                        Flat penalty of 1 hard point per talk placed at the wrong start time.""", HARD);
+                .filter(ConferenceConstraintProvider::hasUnmetPreset)
+                .penalize(HardMediumSoftScore.ONE_HARD, ConferenceConstraintProvider::unmetPresetCount)
+                .asConstraintDescribed("Talk not at its requested start time or room", """
+                        A talk may request a specific start time and/or a specific room. When it \
+                        does, it must be scheduled in a timeslot that matches every request it \
+                        made; the parts it did not request are still chosen by the solver. A \
+                        requested room that matches no room in the conference is ignored. The \
+                        penalty is the number of unmet requests per talk: 1 hard point for a wrong \
+                        start time, 1 for a wrong room, so 2 when both are wrong.""", HARD);
+    }
+
+    private static boolean hasUnmetPreset(final TalkAssignment talk) {
+        return timePresetUnmet(talk) || roomPresetUnmet(talk);
+    }
+
+    private static int unmetPresetCount(final TalkAssignment talk) {
+        int count = 0;
+        if (timePresetUnmet(talk)) {
+            count++;
+        }
+        if (roomPresetUnmet(talk)) {
+            count++;
+        }
+        return count;
+    }
+
+    private static boolean timePresetUnmet(final TalkAssignment talk) {
+        return talk.getTimePreset() != null
+                && !talk.getTimePreset().equals(talk.getTimeslot().getStart());
+    }
+
+    private static boolean roomPresetUnmet(final TalkAssignment talk) {
+        return talk.getRoomPreset() != null
+                && !talk.getRoomPreset().equals(talk.getTimeslot().getRoom());
     }
 
     Constraint minimizeWastedSeats(final ConstraintFactory factory) {

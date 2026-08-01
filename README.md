@@ -120,13 +120,24 @@ leaves surplus talks without a timeslot instead of becoming unsolvable.
 | Room capacity exceeded               | hard   | `favorites > seats` (penalized by the overflow)           |
 | Two talks in the same timeslot       | hard   | no timeslot double-booking                                |
 | Speaker double-booked                | hard   | one speaker, two timeslots that overlap in time           |
-| Time preset honored                  | hard   | a requested start time must be met (room stays free)      |
+| Time preset honored                  | hard   | a requested start time and/or room must be met            |
 | Talk left unscheduled                | medium | penalize a talk with no timeslot by its `favorites`       |
 | Minimize wasted seats                | soft   | penalize `seats − favorites` (prefer close-fitting rooms) |
 
 Every constraint is declared with Timefold's `asConstraintDescribed(name, description, group)`, so
 its human-readable rationale lives **next to the code that implements it**. See
 [§ 4.1](#41-self-describing-constraints-single-source-of-truth).
+
+**Presets** (`timePreset`, `roomPreset`) are *requests*, not locks, and are enforced independently:
+a talk may ask for a start time, a room, or both. When both resolve to exactly one timeslot the talk
+is additionally **pinned** to it, which reserves the slot even in an over-booked conference.
+
+A requested room that matches no room in the conference is a typo, not a constraint: it is resolved
+to `null` in `ConferenceSolutionMapper` and silently ignored. That check deliberately lives in the
+*mapper* rather than in the constraint. Expressing it in the constraint would need Timefold's
+`ifExists`, which filters the whole stream — so a misspelled room would also forgive a genuine
+**time** violation on the same talk, because both rules share one constraint. A guard test pins this
+design decision down.
 
 **`favorites`** models expected attendance and is compared against room **seats** (capacity).
 It flows preset → planned `Talk` → solver, and is surfaced in the UI.

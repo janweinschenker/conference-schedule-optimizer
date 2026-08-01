@@ -28,25 +28,37 @@ class ConferenceConstraintProviderTest {
     }
 
     private static TalkAssignment talk(final long id, final String speaker, final SolverTimeslot timeslot) {
-        // trailing null is the new timePreset field (spec 5) that TalkAssignment must carry
-        return new TalkAssignment(id, "Talk " + id, speaker, false, false, 10, false, timeslot, null);
+        // trailing nulls are the timePreset (spec 5) and roomPreset (new) fields TalkAssignment carries
+        return new TalkAssignment(id, "Talk " + id, speaker, false, false, 10, false, timeslot, null, null);
     }
 
     private static TalkAssignment unscheduledTalk(final long id, final int favorites) {
         return new TalkAssignment(id, "Talk " + id, "Speaker " + id,
-                false, false, favorites, false, null, null);
+                false, false, favorites, false, null, null, null);
     }
 
     private static TalkAssignment unscheduledTalkRequiring(final long id, final boolean beamerRequired,
             final boolean flipchartRequired, final int favorites) {
         return new TalkAssignment(id, "Talk " + id, "Speaker " + id,
-                beamerRequired, flipchartRequired, favorites, false, null, null);
+                beamerRequired, flipchartRequired, favorites, false, null, null, null);
     }
 
     private static TalkAssignment talkWithTimePreset(final long id, final LocalTime timePreset,
             final SolverTimeslot timeslot) {
         return new TalkAssignment(id, "Talk " + id, "Speaker " + id,
-                false, false, 10, false, timeslot, timePreset);
+                false, false, 10, false, timeslot, timePreset, null);
+    }
+
+    private static TalkAssignment talkWithRoomPreset(final long id, final String roomPreset,
+            final SolverTimeslot timeslot) {
+        return new TalkAssignment(id, "Talk " + id, "Speaker " + id,
+                false, false, 10, false, timeslot, null, roomPreset);
+    }
+
+    private static TalkAssignment talkWithBothPresets(final long id, final LocalTime timePreset,
+            final String roomPreset, final SolverTimeslot timeslot) {
+        return new TalkAssignment(id, "Talk " + id, "Speaker " + id,
+                false, false, 10, false, timeslot, timePreset, roomPreset);
     }
 
     @Test
@@ -237,5 +249,109 @@ class ConferenceConstraintProviderTest {
                 .given(unassignedWithPreset)
                 .penalizesBy(0);
     }
-}
 
+    // --- timePresetHonored: the same hard constraint now also honors a room preset ---
+
+    @Test
+    @DisplayName("timePresetHonored_shouldNotPenalizeWhenAssignedRoomMatchesRequestedRoom")
+    void timePresetHonored_shouldNotPenalizeWhenRoomMatches() {
+        // given a room-only preset placed in exactly that room
+        final SolverTimeslot roomA = timeslot(1L, "Room A", NINE, TEN);
+        final TalkAssignment wantsRoomA = talkWithRoomPreset(1L, "Room A", roomA);
+
+        // when / then
+        constraintVerifier.verifyThat(ConferenceConstraintProvider::timePresetHonored)
+                .given(wantsRoomA)
+                .penalizesBy(0);
+    }
+
+    @Test
+    @DisplayName("timePresetHonored_shouldPenalizeByOneWhenAssignedRoomDiffersFromRequestedRoom")
+    void timePresetHonored_shouldPenalizeWhenRoomDiffers() {
+        // given a room-only preset placed in a different room
+        final SolverTimeslot roomA = timeslot(1L, "Room A", NINE, TEN);
+        final TalkAssignment wantsRoomB = talkWithRoomPreset(1L, "Room B", roomA);
+
+        // when / then only the room is unmet, so the penalty is 1
+        constraintVerifier.verifyThat(ConferenceConstraintProvider::timePresetHonored)
+                .given(wantsRoomB)
+                .penalizesBy(1);
+    }
+
+    @Test
+    @DisplayName("timePresetHonored_shouldNotPenalizeWhenRoomPresetIsNullBecauseTheRequestedRoomDoesNotExist")
+    void timePresetHonored_shouldNotPenalizeWhenRoomPresetIsNull() {
+        // given the mapper resolved a non-existent requested room to a null roomPreset (and no time preset)
+        final SolverTimeslot roomA = timeslot(1L, "Room A", NINE, TEN);
+        final TalkAssignment noResolvedRoom = talkWithRoomPreset(1L, null, roomA);
+
+        // when / then a null room preset is simply not a room rule to enforce
+        constraintVerifier.verifyThat(ConferenceConstraintProvider::timePresetHonored)
+                .given(noResolvedRoom)
+                .penalizesBy(0);
+    }
+
+    @Test
+    @DisplayName("timePresetHonored_shouldPenalizeByTwoWhenBothTimeAndRoomAreViolated")
+    void timePresetHonored_shouldPenalizeByTwoWhenBothViolated() {
+        // given a talk wanting NINE in Room B but placed at TEN in Room A
+        final SolverTimeslot tenRoomA = timeslot(1L, "Room A", TEN, ELEVEN);
+        final TalkAssignment wantsNineRoomB = talkWithBothPresets(1L, NINE, "Room B", tenRoomA);
+
+        // when / then both presets are unmet, so the penalty is 2
+        constraintVerifier.verifyThat(ConferenceConstraintProvider::timePresetHonored)
+                .given(wantsNineRoomB)
+                .penalizesBy(2);
+    }
+
+    @Test
+    @DisplayName("timePresetHonored_shouldPenalizeByOneWhenTimeMatchesButRoomIsViolated")
+    void timePresetHonored_shouldPenalizeWhenTimeMatchesButRoomDiffers() {
+        // given a talk wanting NINE in Room B but placed at NINE in Room A
+        final SolverTimeslot nineRoomA = timeslot(1L, "Room A", NINE, TEN);
+        final TalkAssignment wantsNineRoomB = talkWithBothPresets(1L, NINE, "Room B", nineRoomA);
+
+        // when / then only the room is unmet, so the penalty is 1
+        constraintVerifier.verifyThat(ConferenceConstraintProvider::timePresetHonored)
+                .given(wantsNineRoomB)
+                .penalizesBy(1);
+    }
+
+    @Test
+    @DisplayName("timePresetHonored_shouldPenalizeByOneWhenRoomMatchesButTimeIsViolated")
+    void timePresetHonored_shouldPenalizeWhenRoomMatchesButTimeDiffers() {
+        // given a talk wanting NINE in Room A but placed at TEN in Room A
+        final SolverTimeslot tenRoomA = timeslot(1L, "Room A", TEN, ELEVEN);
+        final TalkAssignment wantsNineRoomA = talkWithBothPresets(1L, NINE, "Room A", tenRoomA);
+
+        // when / then only the time is unmet, so the penalty is 1
+        constraintVerifier.verifyThat(ConferenceConstraintProvider::timePresetHonored)
+                .given(wantsNineRoomA)
+                .penalizesBy(1);
+    }
+
+    @Test
+    @DisplayName("timePresetHonored_shouldNotPenalizeWhenTalkCarriesARoomPresetButIsUnassigned")
+    void timePresetHonored_shouldNotPenalizeWhenRoomPresetTalkIsUnassigned() {
+        // given an over-booked conference leaves a room-preset-carrying talk without a timeslot
+        final TalkAssignment unassignedWithRoomPreset = talkWithRoomPreset(1L, "Room A", null);
+
+        // when / then the constraint must ignore it rather than dereference the null timeslot
+        constraintVerifier.verifyThat(ConferenceConstraintProvider::timePresetHonored)
+                .given(unassignedWithRoomPreset)
+                .penalizesBy(0);
+    }
+
+    @Test
+    @DisplayName("timePresetHonored_shouldNotPenalizeWhenBothTheRequestedTimeAndRoomAreMet")
+    void timePresetHonored_shouldNotPenalizeWhenBothPresetsAreSatisfied() {
+        // given a talk wanting NINE in Room A, placed at exactly NINE in Room A
+        final SolverTimeslot nineRoomA = timeslot(1L, "Room A", NINE, TEN);
+        final TalkAssignment wantsNineRoomA = talkWithBothPresets(1L, NINE, "Room A", nineRoomA);
+
+        // when / then a fully honored request costs nothing
+        constraintVerifier.verifyThat(ConferenceConstraintProvider::timePresetHonored)
+                .given(wantsNineRoomA)
+                .penalizesBy(0);
+    }
+}

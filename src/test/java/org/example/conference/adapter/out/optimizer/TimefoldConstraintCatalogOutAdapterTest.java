@@ -29,7 +29,7 @@ class TimefoldConstraintCatalogOutAdapterTest {
                         "Room capacity exceeded",
                         "Two talks in the same timeslot",
                         "Speaker double-booked in overlapping timeslots",
-                        "Talk not at its requested start time",
+                        "Talk not at its requested start time or room",
                         "Minimize wasted seats",
                         "Talk left unscheduled");
     }

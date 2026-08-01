@@ -7,8 +7,9 @@ package org.example.conference.domain;
  * traded off once every more-important level is as good as it can be:
  * <ul>
  *     <li><b>hard</b> &ndash; physically impossible situations (a talk in a room without the
- *     required equipment, two talks in one timeslot, a speaker double-booked, a talk placed at the
- *     wrong requested start time). {@code 0} means the schedule is feasible.</li>
+ *     required equipment, two talks in one timeslot, a speaker double-booked, a talk placed at
+ *     the wrong requested start time or in the wrong requested room). {@code 0} means the
+ *     schedule is feasible.</li>
  *     <li><b>medium</b> &ndash; talks left unscheduled. Because this level outranks the soft level,
  *     the solver will never drop a talk that could still be placed just to tidy up room sizes; a
  *     talk is only ever unscheduled when the conference is genuinely over-booked, and then the

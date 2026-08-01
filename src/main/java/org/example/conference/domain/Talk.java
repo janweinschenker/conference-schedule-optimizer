@@ -14,8 +14,8 @@ import java.util.List;
  * @param beamerRequired    is a beamer required?
  * @param flipchartRequired is a flipchart required?
  * @param favorites         how many attendees favorited this talk?
- * @param timePreset        optional pinned start time; when a matching timeslot exists the solver locks the talk to it
- * @param roomPreset        optional pinned room name; only honored together with {@code timePreset}
+ * @param timePreset        optional requested start time; enforced by a hard solver constraint, so the room stays the solver's choice
+ * @param roomPreset        optional requested room name; enforced by the same hard constraint, independently of {@code timePreset}, and ignored when no timeslot offers that room
  * @param timeslot          the timeslot that was assigned to this talk by the optimizer
  * @param score             the score contribution of this talk (its indictment), or {@code null} if not yet solved
  * @param constraintMatches the constraint matches this talk is involved in, explaining its placement

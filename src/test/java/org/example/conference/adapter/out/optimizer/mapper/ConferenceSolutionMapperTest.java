@@ -143,4 +143,90 @@ class ConferenceSolutionMapperTest {
         assertThat(assignment.isPinned()).isFalse();
         assertThat(assignment.getTimeslot()).isNull();
     }
+
+    // --- roomPreset resolution: resolved at mapping time, exposed via TalkAssignment#getRoomPreset ---
+
+    @Test
+    @DisplayName("passes a room preset through to the assignment when a timeslot has that room")
+    void toSolver_shouldPassThroughRoomPresetWhenATimeslotHasThatRoom() {
+        // given a room-only preset naming a room that exists in the conference
+        final Timeslot nineRoomA = timeslot(1L, "Room A", NINE);
+        final Timeslot tenRoomB = timeslot(2L, "Room B", TEN);
+
+        // when
+        final Map<Long, TalkAssignment> assignments =
+                solve(List.of(nineRoomA, tenRoomB), List.of(talk(7L, null, "Room A")));
+
+        // then the room preset survives mapping so the constraint can enforce it
+        final TalkAssignment assignment = assignments.get(7L);
+        assertThat(assignment.getRoomPreset()).isEqualTo("Room A");
+    }
+
+    @Test
+    @DisplayName("resolves a room preset to null when no timeslot has that room")
+    void toSolver_shouldResolveRoomPresetToNullWhenNoTimeslotHasThatRoom() {
+        // given a room preset naming a room absent from the conference
+        final Timeslot nineRoomA = timeslot(1L, "Room A", NINE);
+
+        // when
+        final Map<Long, TalkAssignment> assignments =
+                solve(List.of(nineRoomA), List.of(talk(7L, null, "Room Z")));
+
+        // then the non-existent room is ignored by dropping it to null at mapping time
+        final TalkAssignment assignment = assignments.get(7L);
+        assertThat(assignment.getRoomPreset()).isNull();
+    }
+
+    @Test
+    @DisplayName("keeps the room preset null when the talk has no room preset")
+    void toSolver_shouldKeepRoomPresetNullWhenTalkHasNoRoomPreset() {
+        // given a talk carrying only a time preset
+        final Timeslot nineRoomA = timeslot(1L, "Room A", NINE);
+
+        // when
+        final Map<Long, TalkAssignment> assignments =
+                solve(List.of(nineRoomA), List.of(talk(7L, NINE, null)));
+
+        // then
+        final TalkAssignment assignment = assignments.get(7L);
+        assertThat(assignment.getRoomPreset()).isNull();
+    }
+
+    @Test
+    @DisplayName("still pins a talk to the slot matching both presets and carries the room preset through")
+    void toSolver_shouldStillPinAndCarryRoomPresetWhenBothTimeAndRoomMatch() {
+        // given a talk preset to both an existing start time and room (existing pinning behaviour)
+        final Timeslot nineRoomA = timeslot(1L, "Room A", NINE);
+        final Timeslot nineRoomB = timeslot(2L, "Room B", NINE);
+
+        // when
+        final Map<Long, TalkAssignment> assignments =
+                solve(List.of(nineRoomA, nineRoomB), List.of(talk(7L, NINE, "Room B")));
+
+        // then pinning is unchanged and the room preset is still passed through
+        final TalkAssignment assignment = assignments.get(7L);
+        assertThat(assignment.isPinned()).isTrue();
+        assertThat(assignment.getTimeslot().getId()).isEqualTo(2L);
+        assertThat(assignment.getRoomPreset()).isEqualTo("Room B");
+    }
+
+    @Test
+    @DisplayName("still enforces a genuine time preset when the requested room does not exist")
+    void toSolver_shouldKeepTimePresetEnforceableWhenRequestedRoomDoesNotExist() {
+        // given a talk requesting an existing start time but a room the conference does not have
+        final Timeslot nineRoomA = timeslot(1L, "Room A", NINE);
+        final Timeslot tenRoomA = timeslot(2L, "Room A", TEN);
+
+        // when
+        final Map<Long, TalkAssignment> assignments =
+                solve(List.of(nineRoomA, tenRoomA), List.of(talk(7L, NINE, "Room Z")));
+
+        // then the bogus room is dropped, but the time preset survives so the constraint still
+        // enforces it. This is the case that rules out an ifExists guard inside the shared
+        // constraint: that would discard the whole talk and silently forgive its time violation.
+        final TalkAssignment assignment = assignments.get(7L);
+        assertThat(assignment.getRoomPreset()).isNull();
+        assertThat(assignment.getTimePreset()).isEqualTo(NINE);
+        assertThat(assignment.isPinned()).isFalse();
+    }
 }

@@ -126,7 +126,32 @@ public final class ConferenceSolutionMapper {
                 talk.favorites(),
                 pinnedTimeslot != null,
                 pinnedTimeslot,
-                talk.timePreset());
+                talk.timePreset(),
+                resolveRoomPreset(talk, timeslots));
+    }
+
+    /**
+     * Resolves a talk's requested room to a room preset the solver constraint can trust: returns the
+     * requested room name when at least one timeslot actually offers that room, otherwise
+     * {@code null}. The comparison is exact - case-sensitive and untrimmed - matching
+     * {@link #matchPreset} and the constraint, so a room name is either spelled exactly as the
+     * conference spells it or treated as a room that does not exist.
+     * <p>
+     * The existence check lives here, at mapping time, rather than in the {@code timePresetHonored}
+     * constraint on purpose. Both the start-time and the room rule now share that single hard
+     * constraint. Filtering out non-existent rooms inside the constraint (e.g. with {@code ifExists}
+     * against the timeslots) would drop the talk from the <em>whole</em> constraint stream and would
+     * therefore also wrongly suppress a genuine <em>time</em> violation on the very same talk.
+     * Resolving the room to {@code null} up front keeps the two rules independent: a bogus room is
+     * silently ignored while a real time preset is still enforced.
+     */
+    private static String resolveRoomPreset(final Talk talk, final List<SolverTimeslot> timeslots) {
+        if (talk.roomPreset() == null) {
+            return null;
+        }
+        final boolean roomExists = timeslots.stream()
+                .anyMatch(timeslot -> talk.roomPreset().equals(timeslot.getRoom()));
+        return roomExists ? talk.roomPreset() : null;
     }
 
     /**

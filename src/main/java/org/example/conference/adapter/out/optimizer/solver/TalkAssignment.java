@@ -56,4 +56,15 @@ public class TalkAssignment {
      * Lombok {@code @AllArgsConstructor} accepts it as the trailing argument.
      */
     private LocalTime timePreset;
+
+    /**
+     * Optional requested room name (a "room preset") that is honored by the hard
+     * {@code timePresetHonored} constraint alongside the {@link #timePreset}. {@code null} when the
+     * talk requested no room, <em>or</em> when the requested room does not exist in the conference:
+     * that non-existent room is resolved away to {@code null} at mapping time (see
+     * {@code ConferenceSolutionMapper#resolveRoomPreset}), so a non-{@code null} value here is
+     * guaranteed to name a real room. Declared last so the Lombok {@code @AllArgsConstructor}
+     * accepts it as the trailing argument.
+     */
+    private String roomPreset;
 }
