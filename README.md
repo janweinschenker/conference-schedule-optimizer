@@ -257,6 +257,11 @@ Lives in a **separate repository**: `conference-schedule-optimizer-frontend`
   hard/soft); click a talk to see **why it was placed there** (its constraint matches); overall
   constraint breakdown; empty/404 and error states.
 - **"Optimize now"** button (top-left of the app toolbar) calls `POST /v1/planningsolution`.
+- **Live updates**: `SolutionEventsService` subscribes to `/v1/planningsolution/events` (§6.1) via a
+  native `EventSource` and the schedule **silently re-fetches** when the solver finishes — click
+  "Optimize now", and ~30 s later the new timetable simply appears. The refresh deliberately never
+  raises the loading spinner and keeps the current schedule if a refresh fails, so nothing flashes or
+  blanks on a projector mid-talk.
 
 When the backend `api.yaml` changes, re-copy it into the frontend's `openapi/api.yaml` and run
 `npm run generate:api`.
