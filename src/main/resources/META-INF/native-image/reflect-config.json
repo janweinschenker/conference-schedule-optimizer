@@ -1,0 +1,121 @@
+[
+  {
+    "name": "org.flywaydb.core.internal.exception.sqlExceptions.FlywaySqlNoIntegratedAuthException",
+    "methods": [
+      {
+        "name": "isFlywaySpecificVersionOf",
+        "parameterTypes": [
+          "java.sql.SQLException"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "org.flywaydb.core.internal.exception.sqlExceptions.FlywaySqlNoDriversForInteractiveAuthException",
+    "methods": [
+      {
+        "name": "isFlywaySpecificVersionOf",
+        "parameterTypes": [
+          "java.sql.SQLException"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "org.flywaydb.core.internal.exception.sqlExceptions.FlywaySqlServerUntrustedCertificateSqlException",
+    "methods": [
+      {
+        "name": "isFlywaySpecificVersionOf",
+        "parameterTypes": [
+          "java.sql.SQLException"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "org.example.conference.adapter.in.restplanning.mapper.PlanningSolutionViewModelMapperImpl",
+    "allDeclaredConstructors": true,
+    "allPublicConstructors": true,
+    "methods": [
+      {
+        "name": "INSTANCE",
+        "parameterTypes": []
+      }
+    ],
+    "reflectAccess": true
+  },
+  {
+    "name": "org.example.conference.adapter.in.restpreset.mapper.PresetViewModelMapperImpl",
+    "allDeclaredConstructors": true,
+    "allPublicConstructors": true,
+    "methods": [
+      {
+        "name": "INSTANCE",
+        "parameterTypes": []
+      }
+    ],
+    "reflectAccess": true
+  },
+  {
+    "name": "org.example.conference.adapter.out.optimizer.mapper.PresetMapperImpl",
+    "allDeclaredConstructors": true,
+    "allPublicConstructors": true,
+    "methods": [
+      {
+        "name": "INSTANCE",
+        "parameterTypes": []
+      }
+    ],
+    "reflectAccess": true
+  },
+  {
+    "name": "org.example.conference.adapter.out.planning.mapper.TalkEntityMapperImpl",
+    "allDeclaredConstructors": true,
+    "allPublicConstructors": true,
+    "methods": [
+      {
+        "name": "INSTANCE",
+        "parameterTypes": []
+      }
+    ],
+    "reflectAccess": true
+  },
+  {
+    "name": "org.example.conference.adapter.out.preset.mapper.PresetEntityMapperImpl",
+    "allDeclaredConstructors": true,
+    "allPublicConstructors": true,
+    "methods": [
+      {
+        "name": "INSTANCE",
+        "parameterTypes": []
+      }
+    ],
+    "reflectAccess": true
+  },
+  {
+    "name": "org.example.conference.adapter.in.restexplain.mapper.ExplanationViewModelMapperImpl",
+    "allDeclaredConstructors": true,
+    "allPublicConstructors": true,
+    "methods": [
+      {
+        "name": "INSTANCE",
+        "parameterTypes": []
+      }
+    ],
+    "reflectAccess": true
+  },
+  {
+    "name": "org.example.conference.domain.SolutionChangedEvent",
+    "allDeclaredConstructors": true,
+    "allPublicConstructors": true,
+    "queryAllDeclaredMethods": true,
+    "allPublicMethods": true,
+    "methods": [
+      {
+        "name": "INSTANCE",
+        "parameterTypes": []
+      }
+    ],
+    "reflectAccess": true
+  }
+]

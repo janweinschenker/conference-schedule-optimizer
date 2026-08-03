@@ -1,0 +1,12 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "packageRules": [
+    {
+      "description": "default racoon",
+      "matchUpdateTypes": ["major", "minor", "patch", "pin", "digest", "rollback"],
+      "automerge": false,
+      "schedule": ["after 7am on friday"],
+      "prCreation": "immediate"
+    }
+  ]
+}
