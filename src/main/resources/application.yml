@@ -1,4 +1,7 @@
 spring:
+  profiles:
+    default: gpt41
+
   application:
     name: conference-schedule-optimizer
 
@@ -35,25 +38,6 @@ spring:
       organization-id: ${OPENAI_ORG_ID}
       project-id: ${OPENAI_PROJECT_ID}
 
-      # Chat options. Values here are defaults; the SPRING_AI_OPENAI_CHAT_OPTIONS_*
-      # environment variables (see .env) override them at runtime.
-      #
-      # Default profile: gpt-4.1 (non-reasoning) — low latency, follows the grounded
-      # "answer only from the given facts" instruction well, and supports temperature/top_p.
-      #
-      # Reasoning profile (e.g. gpt-5.5, o-series): those models REJECT temperature
-      # and top_p (HTTP 400). To use one, set the model, remove temperature/top_p, and
-      # set reasoning-effort instead, e.g.:
-      #   model: gpt-5.5
-      #   reasoning-effort: low        # minimal | low | medium | high
-      #   max-completion-tokens: 2000  # reasoning consumes this budget — keep it generous
-      chat:
-        options:
-          model: ${SPRING_AI_OPENAI_CHAT_OPTIONS_MODEL:gpt-4.1}
-          temperature: 0            # deterministic, fact-grounded explanations
-          top_p: 1
-          max-completion-tokens: 800 # keep answers tight and cost predictable
-
     # MCP server: exposes the planner as composable tools (getLatestSolution,
     # listConstraints, explainTalkPlacement, whatIfMove) over the Model Context
     # Protocol so an external GenAI agent (e.g. Copilot CLI) can drive scenario
@@ -85,3 +69,41 @@ spring:
     default-schema: conference
     locations:
       - classpath:db/migration
+
+
+      # Chat options. Values here are defaults; the SPRING_AI_OPENAI_CHAT_OPTIONS_*
+      # environment variables (see .env) override them at runtime.
+      #
+      # Default profile: gpt-4.1 (non-reasoning) — low latency, follows the grounded
+      # "answer only from the given facts" instruction well, and supports temperature/top_p.
+      #
+      # Reasoning profile (e.g. gpt-5.5, o-series): those models REJECT temperature
+      # and top_p (HTTP 400). To use one, set the model, remove temperature/top_p, and
+      # set reasoning-effort instead, e.g.:
+      #   model: gpt-5.5
+      #   reasoning-effort: low        # minimal | low | medium | high
+      #   max-completion-tokens: 2000  # reasoning consumes this budget — keep it generous
+---
+spring:
+  config:
+    activate:
+      on-profile: gpt41
+  ai:
+    openai:
+      chat:
+        model: gpt-4.1
+        temperature: 0            # deterministic, fact-grounded explanations
+        top_p: 1
+        max-completion-tokens: 800 # keep answers tight and cost predictable
+
+---
+spring:
+  config:
+    activate:
+      on-profile: gpt55
+  ai:
+    openai:
+      chat:
+        model: gpt-5.5
+        reasoning-effort: low
+        max-completion-tokens: 2000

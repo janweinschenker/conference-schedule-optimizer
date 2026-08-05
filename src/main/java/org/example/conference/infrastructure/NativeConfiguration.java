@@ -7,12 +7,18 @@ import org.example.conference.adapter.out.optimizer.solver.ConferenceConstraintP
 import org.example.conference.adapter.out.optimizer.solver.ConferenceSolution;
 import org.example.conference.adapter.out.optimizer.solver.SolverTimeslot;
 import org.example.conference.adapter.out.optimizer.solver.TalkAssignment;
+import org.springframework.ai.openai.OpenAiChatModel;
+import org.springframework.ai.openai.OpenAiChatOptions;
 import org.springframework.aot.hint.MemberCategory;
 import org.springframework.aot.hint.RuntimeHints;
 import org.springframework.aot.hint.RuntimeHintsRegistrar;
 import org.springframework.aot.hint.TypeReference;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.ImportRuntimeHints;
+import org.springframework.http.client.ClientHttpRequestInterceptor;
+
+import java.nio.charset.StandardCharsets;
 
 @Configuration
 @ImportRuntimeHints({NativeConfiguration.TimefoldRuntimeHints.class, NativeConfiguration.ResourcesRegistrar.class})
@@ -22,6 +28,14 @@ public class NativeConfiguration {
     public static final String FACTORY_DATA = "CGLIB$FACTORY_DATA";
     public static final String CALLBACK_FILTER = "CGLIB$CALLBACK_FILTER";
     public static final String PROMPTS = "prompts/**/*";
+
+    @Bean
+    ClientHttpRequestInterceptor interceptor() {
+        return (request, body, execution) -> {
+            System.out.println(new String(body, StandardCharsets.UTF_8));
+            return execution.execute(request, body);
+        };
+    }
 
     static class ResourcesRegistrar implements RuntimeHintsRegistrar {
 
@@ -37,6 +51,20 @@ public class NativeConfiguration {
 
             hints.reflection().registerType(TypeReference.of(SPRING_WEB_PROVIDER),
                     builder -> builder.withMembers(MemberCategory.INVOKE_DECLARED_METHODS));
+
+            hints.reflection().registerType(
+                    OpenAiChatOptions.class,
+                    MemberCategory.INVOKE_DECLARED_CONSTRUCTORS,
+                    MemberCategory.ACCESS_DECLARED_FIELDS,
+                    MemberCategory.INVOKE_DECLARED_METHODS
+            );
+
+            hints.reflection().registerType(
+                    OpenAiChatModel.class,
+                    MemberCategory.INVOKE_DECLARED_CONSTRUCTORS,
+                    MemberCategory.ACCESS_DECLARED_FIELDS,
+                    MemberCategory.INVOKE_DECLARED_METHODS
+            );
         }
 
     }

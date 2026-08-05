@@ -43,6 +43,21 @@
           ]
         }
       ]
+    },
+    {
+      "type": "org.hibernate.bytecode.internal.bytebuddy.BytecodeProviderImpl",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "org.springframework.ai.openai.OpenAiChatOptions"
+    },
+    {
+      "type": "org.springframework.ai.openai.OpenAiChatModel"
     }
   ]
 }

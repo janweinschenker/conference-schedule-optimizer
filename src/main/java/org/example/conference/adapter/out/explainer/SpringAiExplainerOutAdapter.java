@@ -74,6 +74,29 @@ public class SpringAiExplainerOutAdapter implements ExplainerOutPort {
                 : "(not available)";
     }
 
+    private static String extractAnswer(final ChatResponse response) {
+        if (response == null || response.getResult() == null || response.getResult().getOutput() == null) {
+            return "";
+        }
+        return response.getResult().getOutput().getText();
+    }
+
+    private static String extractModel(final ChatResponse response) {
+        if (response == null || response.getMetadata() == null) {
+            return "unknown";
+        }
+        final String model = response.getMetadata().getModel();
+        return StringUtils.hasText(model) ? model : "unknown";
+    }
+
+    private static String readToString(final Resource resource) {
+        try {
+            return resource.getContentAsString(StandardCharsets.UTF_8);
+        } catch (final IOException e) {
+            throw new UncheckedIOException("Failed to read system prompt template", e);
+        }
+    }
+
     @Override
     public Explanation explain(final String question, final String conversationId,
                                final PlanningSolution solution) {
@@ -97,28 +120,5 @@ public class SpringAiExplainerOutAdapter implements ExplainerOutPort {
                 extractModel(response),
                 solution.getId(),
                 resolvedConversationId);
-    }
-
-    private static String extractAnswer(final ChatResponse response) {
-        if (response == null || response.getResult() == null || response.getResult().getOutput() == null) {
-            return "";
-        }
-        return response.getResult().getOutput().getText();
-    }
-
-    private static String extractModel(final ChatResponse response) {
-        if (response == null || response.getMetadata() == null) {
-            return "unknown";
-        }
-        final String model = response.getMetadata().getModel();
-        return StringUtils.hasText(model) ? model : "unknown";
-    }
-
-    private static String readToString(final Resource resource) {
-        try {
-            return resource.getContentAsString(StandardCharsets.UTF_8);
-        } catch (final IOException e) {
-            throw new UncheckedIOException("Failed to read system prompt template", e);
-        }
     }
 }
