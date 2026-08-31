@@ -44,6 +44,152 @@ class ConferenceSolutionMapperTest {
                 .collect(Collectors.toMap(TalkAssignment::getId, Function.identity()));
     }
 
+    // --- toAssignedSolver: seeds each assignment from talk.timeslot() so a saved plan can be re-scored ---
+
+    private static Talk assignedTalk(final long id, final Timeslot timeslot,
+                                     final LocalTime timePreset, final String roomPreset) {
+        return new Talk(
+                id, Duration.ofMinutes(45), "Talk " + id, "Speaker " + id,
+                false, false, 10, timePreset, roomPreset,
+                null, timeslot, null, null, null, null, null, null);
+    }
+
+    private static Map<Long, TalkAssignment> mapAssigned(final List<Timeslot> timeslots, final List<Talk> talks) {
+        final PlanningSolution assigned = new PlanningSolution(
+                1L, timeslots, talks, null, null, null, null, null, null);
+        final ConferenceSolution solver = ConferenceSolutionMapper.toAssignedSolver(assigned);
+        return solver.getTalks().stream()
+                .collect(Collectors.toMap(TalkAssignment::getId, Function.identity()));
+    }
+
+    @Test
+    @DisplayName("toAssignedSolver seeds the timeslot from an already-assigned talk that carries no presets")
+    void toAssignedSolver_shouldSeedTimeslotFromAssignedTalkWhenNoPresets() {
+        // given a talk that was previously assigned to the 10:00 slot but carries NO presets - exactly
+        // the shape of a saved plan whose talks were placed by the solver, not by a manual pin.
+        final Timeslot nine = timeslot(1L, "Room 1", NINE);
+        final Timeslot ten = timeslot(2L, "Room 2", TEN);
+
+        // when
+        final Map<Long, TalkAssignment> assignments =
+                mapAssigned(List.of(nine, ten), List.of(assignedTalk(7L, ten, null, null)));
+
+        // then the assignment is seeded from talk.timeslot() (matched by id), NOT left unassigned; the
+        // regression this pins down is that toSolver would have returned a null timeslot here, making
+        // the talk look unscheduled and wrecking the re-scored result.
+        final TalkAssignment assignment = assignments.get(7L);
+        assertThat(assignment.getTimeslot()).isNotNull();
+        assertThat(assignment.getTimeslot().getId()).isEqualTo(2L);
+        // no presets -> not pinned (pinning still comes from matchPreset, i.e. both presets set)
+        assertThat(assignment.isPinned()).isFalse();
+    }
+
+    @Test
+    @DisplayName("toAssignedSolver contrasts with toSolver: the same preset-less talk is unassigned by toSolver but seeded here")
+    void toAssignedSolver_shouldSeedWhereToSolverWouldLeaveUnassigned() {
+        // given the identical preset-less-but-assigned talk fed to BOTH mappers
+        final Timeslot nine = timeslot(1L, "Room 1", NINE);
+        final Timeslot ten = timeslot(2L, "Room 2", TEN);
+        final Talk assigned = assignedTalk(7L, ten, null, null);
+
+        // when
+        final TalkAssignment viaToSolver = solve(List.of(nine, ten), List.of(assigned)).get(7L);
+        final TalkAssignment viaToAssigned = mapAssigned(List.of(nine, ten), List.of(assigned)).get(7L);
+
+        // then toSolver ignores talk.timeslot() (derives only from presets) and leaves it unassigned,
+        // while toAssignedSolver seeds the previously chosen slot so the plan can be re-scored in place.
+        assertThat(viaToSolver.getTimeslot()).isNull();
+        assertThat(viaToAssigned.getTimeslot()).isNotNull();
+        assertThat(viaToAssigned.getTimeslot().getId()).isEqualTo(2L);
+    }
+
+    @Test
+    @DisplayName("toAssignedSolver leaves a talk unassigned when its timeslot is null")
+    void toAssignedSolver_shouldLeaveUnassignedWhenTalkTimeslotIsNull() {
+        // given a talk with neither an assigned timeslot nor presets (an over-booked / dropped talk)
+        final Timeslot nine = timeslot(1L, "Room 1", NINE);
+
+        // when
+        final Map<Long, TalkAssignment> assignments =
+                mapAssigned(List.of(nine), List.of(assignedTalk(7L, null, null, null)));
+
+        // then it stays unassigned
+        final TalkAssignment assignment = assignments.get(7L);
+        assertThat(assignment.getTimeslot()).isNull();
+        assertThat(assignment.isPinned()).isFalse();
+    }
+
+    @Test
+    @DisplayName("toAssignedSolver leaves a talk unassigned when its timeslot id is absent from the list")
+    void toAssignedSolver_shouldLeaveUnassignedWhenTimeslotIdIsForeign() {
+        // given a talk carrying a NON-null timeslot whose id (99) belongs to no timeslot in the
+        // solution - a stale or foreign id, e.g. left over from a slot that was removed by a re-plan.
+        final Timeslot nine = timeslot(1L, "Room 1", NINE);
+        final Timeslot foreign = timeslot(99L, "Ghost Room", TEN);
+
+        // when
+        final Map<Long, TalkAssignment> assignments =
+                mapAssigned(List.of(nine), List.of(assignedTalk(7L, foreign, null, null)));
+
+        // then matchTimeslotById finds no match and degrades to null (unassigned) rather than throwing
+        // or seeding a phantom slot; the talk is simply scored as unscheduled. Pinning down this branch
+        // stops a future refactor of matchTimeslotById from silently changing that behaviour.
+        final TalkAssignment assignment = assignments.get(7L);
+        assertThat(assignment.getTimeslot()).isNull();
+        assertThat(assignment.isPinned()).isFalse();
+    }
+
+    @Test
+    @DisplayName("toAssignedSolver still pins from both presets exactly like toSolver")
+    void toAssignedSolver_shouldStillPinWhenBothPresetsSet() {
+        // given a talk assigned to the 09:00 Room B slot AND carrying both a time and a room preset for
+        // it - a manual pin. isPinned() must still be driven by matchPreset (both presets set).
+        final Timeslot nineRoomA = timeslot(1L, "Room A", NINE);
+        final Timeslot nineRoomB = timeslot(2L, "Room B", NINE);
+
+        // when
+        final Map<Long, TalkAssignment> assignments = mapAssigned(
+                List.of(nineRoomA, nineRoomB), List.of(assignedTalk(7L, nineRoomB, NINE, "Room B")));
+
+        // then
+        final TalkAssignment assignment = assignments.get(7L);
+        assertThat(assignment.isPinned()).isTrue();
+        assertThat(assignment.getTimeslot().getId()).isEqualTo(2L);
+    }
+
+    @Test
+    @DisplayName("toAssignedSolver resolves the room preset unchanged (pass-through when the room exists)")
+    void toAssignedSolver_shouldResolveRoomPresetUnchanged() {
+        // given an assigned talk whose only preset is a room that exists in the conference
+        final Timeslot nineRoomA = timeslot(1L, "Room A", NINE);
+        final Timeslot tenRoomB = timeslot(2L, "Room B", TEN);
+
+        // when
+        final Map<Long, TalkAssignment> assignments = mapAssigned(
+                List.of(nineRoomA, tenRoomB), List.of(assignedTalk(7L, nineRoomA, null, "Room A")));
+
+        // then the room preset survives (resolveRoomPreset unchanged), the assignment is seeded from the
+        // talk's own timeslot, and a room-only preset does not pin.
+        final TalkAssignment assignment = assignments.get(7L);
+        assertThat(assignment.getRoomPreset()).isEqualTo("Room A");
+        assertThat(assignment.getTimeslot().getId()).isEqualTo(1L);
+        assertThat(assignment.isPinned()).isFalse();
+    }
+
+    @Test
+    @DisplayName("toAssignedSolver drops a room preset that names no existing room, like toSolver")
+    void toAssignedSolver_shouldResolveRoomPresetToNullWhenRoomAbsent() {
+        // given an assigned talk requesting a room the conference does not offer
+        final Timeslot nineRoomA = timeslot(1L, "Room A", NINE);
+
+        // when
+        final Map<Long, TalkAssignment> assignments =
+                mapAssigned(List.of(nineRoomA), List.of(assignedTalk(7L, nineRoomA, null, "Room Z")));
+
+        // then the bogus room is resolved away to null at mapping time, unchanged from toSolver
+        assertThat(assignments.get(7L).getRoomPreset()).isNull();
+    }
+
     @Test
     @DisplayName("does not pin a talk when only the start time is preset (room left to the solver)")
     void toSolver_shouldNotPinWhenOnlyStartTimeIsPreset() {

@@ -34,6 +34,14 @@ class OptimizerOutAdapterTest {
                 null, null, null, null, null, null, null, null, null, null);
     }
 
+    private static Talk assignedTalk(final long id, final String title, final int favorites,
+                                     final Timeslot timeslot) {
+        return new Talk(
+                id, Duration.ofMinutes(45), title, "Speaker " + id,
+                false, false, favorites, null, null, null, timeslot,
+                null, null, null, null, null, null);
+    }
+
     @Test
     @DisplayName("optimize should assign every talk to a timeslot that satisfies all hard constraints")
     void optimize_shouldAssignFeasibleTimeslotsWhenSolvable() {
@@ -140,5 +148,85 @@ class OptimizerOutAdapterTest {
         final Talk assigned = solved.getTalks().getFirst();
         assertThat(assigned.timeslot().id()).isEqualTo(2L);
         assertThat(assigned.timeslot().start()).isEqualTo(LocalTime.of(10, 0));
+    }
+
+    // --- score: recomputes the score of an already-assigned plan WITHOUT solving (no talk may move) ---
+
+    @Test
+    @DisplayName("score should leave every talk in its assigned timeslot instead of optimizing it away")
+    void score_shouldKeepEveryTalkInItsAssignedTimeslotWithoutSolving() {
+        // given a talk parked in an oversized room while an exact-fit room sits empty: a real solve
+        // (optimize) would relocate it to the exact-fit slot to zero out the wasted-seats soft penalty.
+        final Timeslot exactFit = timeslot(1L, "Room 1", 40, false, false);
+        final Timeslot oversized = timeslot(2L, "Room 2", 500, false, false);
+        final PlanningSolution assigned = new PlanningSolution(
+                7L,
+                List.of(exactFit, oversized),
+                List.of(assignedTalk(1L, "Reactive Java", 40, oversized)),
+                null, null, null, null, null, null);
+
+        // when
+        final PlanningSolution scored = sut.score(assigned);
+
+        // then the talk MUST stay in the oversized slot (proving no Solver ran) and the soft penalty
+        // for the wasted seats is reported rather than optimized away.
+        final Talk talk = scored.getTalks().getFirst();
+        assertThat(talk.timeslot()).isNotNull();
+        assertThat(talk.timeslot().id()).isEqualTo(2L);
+        assertThat(scored.getScore().feasible()).isTrue();
+        assertThat(scored.getScore().softScore()).isNegative();
+    }
+
+    @Test
+    @DisplayName("score should report an over-capacity assignment as infeasible instead of solving the violation away")
+    void score_shouldReportInfeasibleWhenAnAssignmentExceedsRoomCapacity() {
+        // given a talk with 201 favorites pinned into a 200-seat room, with a 300-seat room free next
+        // to it. This is the exact bug: the saved plan violates the HARD "Room capacity exceeded" rule
+        // (favorites > seats). A solve would move the talk into the 300-seat room and report feasible;
+        // scoring must NOT - it must expose the violation on the assignment as it stands.
+        final Timeslot tooSmall = timeslot(1L, "Room 1", 200, false, false);
+        final Timeslot bigEnough = timeslot(2L, "Room 2", 300, false, false);
+        final PlanningSolution assigned = new PlanningSolution(
+                7L,
+                List.of(tooSmall, bigEnough),
+                List.of(assignedTalk(1L, "AI Everywhere", 201, tooSmall)),
+                null, null, null, null, null, null);
+
+        // when
+        final PlanningSolution scored = sut.score(assigned);
+
+        // then the hard score is negative and the plan is infeasible, and the talk is still in the
+        // 200-seat room (a solver would have relocated it, so this pins down "score does not solve").
+        assertThat(scored.getScore().hardScore()).isNegative();
+        assertThat(scored.getScore().feasible()).isFalse();
+        assertThat(scored.getTalks().getFirst().timeslot().id()).isEqualTo(1L);
+    }
+
+    @Test
+    @DisplayName("score should keep preset-less but assigned talks assigned (anti-regression against toSolver)")
+    void score_shouldNotUnassignAssignedTalksThatHaveNoPresets() {
+        // given two talks already placed in fitting rooms, neither carrying any preset - the shape of a
+        // plan the solver produced. Re-scoring naively via toSolver would present both as UNASSIGNED
+        // (toSolver ignores talk.timeslot()) and bury the result under the medium "Talk left
+        // unscheduled" penalty. Scoring via toAssignedSolver must keep them assigned.
+        final Timeslot roomA = timeslot(1L, "Room 1", 100, false, false);
+        final Timeslot roomB = timeslot(2L, "Room 2", 100, false, false);
+        final PlanningSolution assigned = new PlanningSolution(
+                7L,
+                List.of(roomA, roomB),
+                List.of(assignedTalk(1L, "Reactive Java", 40, roomA),
+                        assignedTalk(2L, "Domain Modelling", 30, roomB)),
+                null, null, null, null, null, null);
+
+        // when
+        final PlanningSolution scored = sut.score(assigned);
+
+        // then no talk comes back unassigned, each keeps its own slot, and nothing is unscheduled
+        assertThat(scored.getTalks()).allSatisfy(t -> assertThat(t.timeslot()).isNotNull());
+        final Map<Long, Timeslot> byId = scored.getTalks().stream()
+                .collect(Collectors.toMap(Talk::id, Talk::timeslot));
+        assertThat(byId.get(1L).id()).isEqualTo(1L);
+        assertThat(byId.get(2L).id()).isEqualTo(2L);
+        assertThat(scored.getScore().mediumScore()).isZero();
     }
 }

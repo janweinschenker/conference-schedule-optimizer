@@ -7,9 +7,13 @@ import org.example.conference.adapter.in.mcp.view.ScenarioView;
 import org.example.conference.adapter.in.mcp.view.SolutionView;
 import org.example.conference.application.port.in.ExplainUsecaseInPort;
 import org.example.conference.application.port.in.PersistenceInPort;
+import org.example.conference.application.port.in.PinTalkUsecaseInPort;
 import org.example.conference.application.port.in.ScenarioUsecaseInPort;
 import org.example.conference.application.port.out.ConstraintCatalogOutPort;
+import org.example.conference.application.workflow.PlanningSolutionWorkflow;
 import org.example.conference.domain.ExplanationQuery;
+import org.example.conference.domain.PinFailureReason;
+import org.example.conference.domain.PinResult;
 import org.springframework.ai.tool.annotation.Tool;
 import org.springframework.ai.tool.annotation.ToolParam;
 import org.springframework.context.annotation.Lazy;
@@ -45,6 +49,8 @@ public class ConferenceMcpTools {
     private final ExplainUsecaseInPort explainUsecaseInPort;
     private final ScenarioUsecaseInPort scenarioUsecaseInPort;
     private final ConstraintCatalogOutPort constraintCatalogOutPort;
+    private final PinTalkUsecaseInPort pinTalkUsecaseInPort;
+    private final PlanningSolutionWorkflow planningSolutionWorkflow;
 
     /**
      * {@code explainUsecaseInPort} is injected {@link Lazy} to break a bean cycle: Spring AI's
@@ -56,11 +62,15 @@ public class ConferenceMcpTools {
     public ConferenceMcpTools(final PersistenceInPort persistenceInPort,
                               @Lazy final ExplainUsecaseInPort explainUsecaseInPort,
                               final ScenarioUsecaseInPort scenarioUsecaseInPort,
-                              final ConstraintCatalogOutPort constraintCatalogOutPort) {
+                              final ConstraintCatalogOutPort constraintCatalogOutPort,
+                              final PinTalkUsecaseInPort pinTalkUsecaseInPort,
+                              final PlanningSolutionWorkflow planningSolutionWorkflow) {
         this.persistenceInPort = persistenceInPort;
         this.explainUsecaseInPort = explainUsecaseInPort;
         this.scenarioUsecaseInPort = scenarioUsecaseInPort;
         this.constraintCatalogOutPort = constraintCatalogOutPort;
+        this.pinTalkUsecaseInPort = pinTalkUsecaseInPort;
+        this.planningSolutionWorkflow = planningSolutionWorkflow;
     }
 
     @Tool(name = "getLatestSolution",
@@ -133,5 +143,73 @@ public class ConferenceMcpTools {
         return scenarioUsecaseInPort.whatIfMove(null, talkId, timeslotId)
                 .map(McpViewMapper::toView)
                 .orElse(null);
+    }
+
+    @Tool(name = "pinTalkToTimeslot",
+            description = "Pins a talk to a specific timeslot and CHANGES the saved plan (unlike "
+                    + "whatIfMove, which only simulates). The talk keeps this slot on later planning "
+                    + "runs. Pinning immediately RE-SCORES the plan against all constraints and may "
+                    + "make it infeasible (for example if the room is too small for the talk's "
+                    + "audience) - the returned schedule reports the honest, recomputed score. The "
+                    + "timeslot must belong to the current schedule. Fails with an error naming the "
+                    + "cause if the talk or timeslot does not exist, or they belong to different "
+                    + "schedules. Returns the updated schedule. " + TABLE_HINT)
+    public SolutionView pinTalkToTimeslot(
+            @ToolParam(description = "The id of the talk to pin") final long talkId,
+            @ToolParam(description = "The id of the timeslot to pin the talk to") final long timeslotId) {
+        log.info("MCP pinTalkToTimeslot talkId={} timeslotId={}", talkId, timeslotId);
+        final PinResult result = pinTalkUsecaseInPort.pin(talkId, timeslotId);
+        if (!result.isSuccess()) {
+            throw new IllegalArgumentException(describeFailure(result.reason(), talkId, timeslotId));
+        }
+        return McpViewMapper.toView(result.solution());
+    }
+
+    @Tool(name = "unpinTalk",
+            description = "Removes a talk's pin and immediately RE-SCORES the saved plan. The talk is "
+                    + "left UNSCHEDULED right away: it is not moved to another slot now, it simply "
+                    + "loses its slot and shows up as a medium penalty (talkNotScheduled) in the "
+                    + "returned score, which therefore gets worse. Only the next startPlanning run "
+                    + "will place it into a slot again. Unpinning also clears the talk's requested "
+                    + "room and time - note that request may originally have come from the master "
+                    + "data, and unpinning drops it too. Fails with an error naming the cause if the "
+                    + "talk does not exist. Returns the updated schedule. " + TABLE_HINT)
+    public SolutionView unpinTalk(
+            @ToolParam(description = "The id of the talk to unpin") final long talkId) {
+        log.info("MCP unpinTalk talkId={}", talkId);
+        final PinResult result = pinTalkUsecaseInPort.unpin(talkId);
+        if (!result.isSuccess()) {
+            throw new IllegalArgumentException(describeFailure(result.reason(), talkId, null));
+        }
+        return McpViewMapper.toView(result.solution());
+    }
+
+    /**
+     * Turns a {@link PinFailureReason} into a message the agent can act on, so a failed pin surfaces
+     * to Spring AI as a real tool error naming the cause instead of the literal string {@code "null"}.
+     * The {@code DIFFERENT_SOLUTIONS} message points the agent at re-reading the ids, because that
+     * failure almost always means it reused ids from before a {@code startPlanning} run (which changes
+     * every id).
+     */
+    private String describeFailure(final PinFailureReason reason, final long talkId, final Long timeslotId) {
+        return switch (reason) {
+            case TALK_NOT_FOUND -> "No talk exists with id %d in the current schedule.".formatted(talkId);
+            case TIMESLOT_NOT_FOUND ->
+                    "No timeslot exists with id %d in the current schedule.".formatted(timeslotId);
+            case DIFFERENT_SOLUTIONS -> ("Talk %d and timeslot %d belong to different schedules, so the "
+                    + "talk cannot be pinned there. Every talkId and timeslotId changes after a "
+                    + "startPlanning run, so re-read the ids from the latest schedule and try again.")
+                    .formatted(talkId, timeslotId);
+        };
+    }
+
+    @Tool(name = "startPlanning",
+            description = "Re-plans the current schedule (keeping any pins) and saves the result as a "
+                    + "NEW schedule. Because a new schedule is created, every talkId and timeslotId "
+                    + "changes, so re-read the ids from the returned view before pinning again. "
+                    + "Returns the newly planned schedule. " + TABLE_HINT)
+    public SolutionView startPlanning() {
+        log.info("MCP startPlanning");
+        return McpViewMapper.toView(planningSolutionWorkflow.replanCurrentSolution());
     }
 }

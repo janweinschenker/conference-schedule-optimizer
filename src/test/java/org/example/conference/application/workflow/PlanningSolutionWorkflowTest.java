@@ -19,10 +19,14 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.List;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -150,5 +154,91 @@ class PlanningSolutionWorkflowTest {
                 .hasMessage("solver exploded");
         verifyNoInteractions(persistenceInPort);
         verifyNoInteractions(solutionEventOutPort);
+    }
+
+    @Test
+    @DisplayName("replanCurrentSolution_shouldReoptimizeTheCurrentPlanPersistItAndPublishTheSavedSolutionWhenALatestExists")
+    void replanCurrentSolution_shouldReoptimizeCurrentPlanWhenLatestExists() {
+        // given: a plan already exists. Re-planning must start from THAT solution (the single-argument
+        // optimize overload), because it carries the pins the user just made - rebuilding from the
+        // presets instead, as the REST endpoint does, would silently discard those pins.
+        final PlanningSolution current = new PlanningSolution();
+        current.setId(3L);
+        final PlanningSolution optimizerResult = new PlanningSolution();
+        final PlanningSolution saved = new PlanningSolution();
+        saved.setId(4L);
+        saved.setScore(new Score(0, 0, -5, true));
+        when(persistenceInPort.getLatest()).thenReturn(Optional.of(current));
+        when(planningUsecaseInPort.optimize(current)).thenReturn(optimizerResult);
+        when(persistenceInPort.save(optimizerResult)).thenReturn(saved);
+
+        // when
+        final PlanningSolution result = sut.replanCurrentSolution();
+
+        // then
+        assertThat(result).isSameAs(saved);
+        verify(planningUsecaseInPort).optimize(current);
+        // the preset master data must not be touched on this branch - the current plan is the input.
+        verify(planningUsecaseInPort, never()).optimize(anyList(), anyList());
+        verifyNoInteractions(manageTalkPresetInPort);
+        verifyNoInteractions(manageTimeslotPresetInPort);
+        verify(persistenceInPort).save(optimizerResult);
+        verify(solutionEventOutPort).solutionSaved(saved);
+    }
+
+    @Test
+    @DisplayName("replanCurrentSolution_shouldFallBackToThePresetFlowPersistItAndPublishTheSavedSolutionWhenNoLatestExists")
+    void replanCurrentSolution_shouldFallBackToPresetsWhenNoLatestExists() {
+        // given: an empty database. The tool must still produce a plan, so it falls back to building
+        // from the presets (the two-argument optimize overload) instead of from a non-existent plan.
+        final List<TalkPreset> talkPresets = List.of();
+        final List<TimeslotPreset> timeslotPresets = List.of();
+        final PlanningSolution optimizerResult = new PlanningSolution();
+        final PlanningSolution saved = new PlanningSolution();
+        saved.setId(1L);
+        when(persistenceInPort.getLatest()).thenReturn(Optional.empty());
+        when(manageTalkPresetInPort.getAll()).thenReturn(talkPresets);
+        when(manageTimeslotPresetInPort.getAll()).thenReturn(timeslotPresets);
+        when(planningUsecaseInPort.optimize(talkPresets, timeslotPresets)).thenReturn(optimizerResult);
+        when(persistenceInPort.save(optimizerResult)).thenReturn(saved);
+
+        // when
+        final PlanningSolution result = sut.replanCurrentSolution();
+
+        // then
+        assertThat(result).isSameAs(saved);
+        verify(planningUsecaseInPort).optimize(talkPresets, timeslotPresets);
+        // there is no current plan to re-solve, so the single-argument overload must not be invoked.
+        verify(planningUsecaseInPort, never()).optimize(any(PlanningSolution.class));
+        verify(persistenceInPort).save(optimizerResult);
+        verify(solutionEventOutPort).solutionSaved(saved);
+    }
+
+    @Test
+    @DisplayName("replanCurrentSolution_shouldPublishAndReturnTheSavedInstanceAndNotTheOptimizerResultWhichHasNoId")
+    void replanCurrentSolution_shouldReturnAndPublishSavedInstanceNotOptimizerResult() {
+        // given
+        final PlanningSolution current = new PlanningSolution();
+        current.setId(3L);
+        final PlanningSolution optimizerResult = new PlanningSolution();
+        final PlanningSolution saved = new PlanningSolution();
+        saved.setId(7L);
+        when(persistenceInPort.getLatest()).thenReturn(Optional.of(current));
+        when(planningUsecaseInPort.optimize(current)).thenReturn(optimizerResult);
+        when(persistenceInPort.save(optimizerResult)).thenReturn(saved);
+
+        // when
+        final PlanningSolution result = sut.replanCurrentSolution();
+
+        // then: only the saved instance carries the generated id, so both the return value and the
+        // published event must be that instance and never the id-less optimizer result.
+        final ArgumentCaptor<PlanningSolution> captor = ArgumentCaptor.forClass(PlanningSolution.class);
+        final InOrder inOrder = inOrder(persistenceInPort, solutionEventOutPort);
+        inOrder.verify(persistenceInPort).save(optimizerResult);
+        inOrder.verify(solutionEventOutPort).solutionSaved(captor.capture());
+        assertThat(result).isSameAs(saved);
+        assertThat(captor.getValue()).isSameAs(saved);
+        assertThat(captor.getValue().getId()).isEqualTo(7L);
+        assertThat(optimizerResult.getId()).isNull();
     }
 }

@@ -385,6 +385,23 @@ is duplicated. Config is under `spring.ai.mcp.server` in `application.yml`; disa
 | `getConstraintSource` | The **Java source** of the constraint implementation — ground truth for how penalties are computed. |
 | `explainTalkPlacement(talkId)` | Natural-language reason for a talk's placement (routes through the Spring AI explain feature). |
 | `whatIfMove(talkId, timeslotId)` | Pins the talk to that timeslot, **re-solves**, and reports the baseline-vs-scenario score delta — without changing the saved plan. |
+| `pinTalkToTimeslot(talkId, timeslotId)` | **Changes the saved plan**: moves the talk to that timeslot for good and re-scores it. Where `whatIfMove` only simulates, this commits. |
+| `unpinTalk(talkId)` | Releases a talk again: clears its timeslot and its time/room request, and re-scores. |
+| `startPlanning` | Re-plans the current schedule — pinned talks stay put, everything else is re-optimized — and saves the result as a new schedule. |
+
+Together these turn the read-only tool set into a loop the agent can actually drive: *look at the plan →
+ask why → try a move → commit or release it → re-plan*.
+
+Three details are worth knowing, because they are the ones an agent gets wrong:
+
+- **A pin is stored as a time + room request, not as a link to a row.** That is what makes it survive a
+  re-planning run (see [§4](#4-domain--solver-details)). It also means `unpinTalk` cannot tell an agent's pin from a
+  room the speaker originally asked for — it clears both.
+- **Pinning re-scores immediately, and the plan may turn infeasible.** Pinning a talk with 201 favourites
+  into a 200-seat room reports `-1 hard, feasible = false` right away, in the tool response, in
+  `getLatestSolution` and on the SSE feed. The plan never claims to be healthier than it is.
+- **`startPlanning` saves a *new* schedule, so every `talkId` and `timeslotId` changes.** Ids must be
+  re-read afterwards; pinning with stale ids fails with an error that says exactly that.
 
 **Register it with Copilot CLI** (`~/.copilot/mcp-config.json`):
 
@@ -439,6 +456,9 @@ curl -sS -X POST http://localhost:8080/mcp \
 - **Spring AI explainability**: natural-language "why this placement" grounded in the schedule and
   constraints.
 - **Scenario / what-if planning**: `whatIfMove` pins a talk and re-solves to compare scores.
+- **Agent-driven replanning**: `pinTalkToTimeslot` / `unpinTalk` / `startPlanning` let the agent commit a
+  change, release it again and re-plan around the pins — every write re-scores the plan, so it can never
+  report a feasibility it does not have.
 - **MCP server** (Spring AI) exposing the tools above to an external agent.
 - **Self-describing constraints**: the AI context (explain prompt + MCP tools) is derived from the
   solver's constraint meta model and the constraint source code — no hand-maintained prose.

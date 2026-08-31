@@ -64,4 +64,22 @@ public class OptimizerOutAdapter implements OptimizerOutPort {
 
         return ConferenceSolutionMapper.toDomain(solved, unsolved, explanation);
     }
+
+    /**
+     * Recomputes the score of an already-assigned plan without solving it: the plan is mapped via
+     * {@link ConferenceSolutionMapper#toAssignedSolver} (which seeds each talk's saved timeslot,
+     * unlike {@code toSolver}), scored by {@link SolutionManager#explain}, and mapped back. No
+     * {@link Solver} is built or run, so no talk can move &mdash; an infeasible pin stays infeasible
+     * instead of being optimized away.
+     */
+    @Override
+    public PlanningSolution score(final PlanningSolution assigned) {
+        final ConferenceSolution problem = ConferenceSolutionMapper.toAssignedSolver(assigned);
+
+        final ScoreExplanation<ConferenceSolution, HardMediumSoftScore> explanation =
+                solutionManager.explain(problem);
+        log.info("Re-scored conference schedule with score {}", explanation.getScore());
+
+        return ConferenceSolutionMapper.toDomain(problem, assigned, explanation);
+    }
 }

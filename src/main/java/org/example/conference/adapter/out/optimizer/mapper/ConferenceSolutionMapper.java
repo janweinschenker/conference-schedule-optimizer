@@ -30,16 +30,54 @@ public final class ConferenceSolutionMapper {
     private ConferenceSolutionMapper() {
     }
 
+    /**
+     * Builds the solver model for an <em>unsolved</em> problem: each talk's timeslot is derived
+     * purely from its presets (see {@link #matchPreset}), so a talk is pre-assigned only when it is
+     * pinned. Every other talk starts unassigned and is placed by the solver.
+     */
     public static ConferenceSolution toSolver(final PlanningSolution domain) {
+        return toSolver(domain, ConferenceSolutionMapper::toTalkAssignment);
+    }
+
+    /**
+     * Builds the solver model for an <em>already-assigned</em> plan: each talk's timeslot is seeded
+     * from {@code talk.timeslot()} (matched by id against the built {@link SolverTimeslot} list),
+     * exactly as it was last saved.
+     * <p>
+     * This must exist alongside {@link #toSolver} because {@link #toSolver} derives a talk's timeslot
+     * only from its presets via {@link #matchPreset} and <em>ignores</em> {@code talk.timeslot()}
+     * entirely. Feeding a saved plan through {@link #toSolver} would therefore present nearly every
+     * talk as UNASSIGNED (the solver placed them, so they carry no presets) and produce a wildly
+     * wrong score dominated by the medium {@code talkNotScheduled} penalty. {@code toAssignedSolver}
+     * seeds the previously chosen slot instead, so the exact plan can be re-scored in place (see
+     * {@code OptimizerOutPort#score}). Pinning still derives from {@link #matchPreset} and
+     * {@link #resolveRoomPreset} is unchanged, so the two mappers cannot drift apart on those.
+     */
+    public static ConferenceSolution toAssignedSolver(final PlanningSolution domain) {
+        return toSolver(domain, ConferenceSolutionMapper::toAssignedTalkAssignment);
+    }
+
+    private static ConferenceSolution toSolver(final PlanningSolution domain,
+                                               final TalkAssignmentFactory talkFactory) {
         final List<SolverTimeslot> timeslots = domain.getTimeslots().stream()
                 .map(ConferenceSolutionMapper::toSolverTimeslot)
                 .toList();
 
         final List<TalkAssignment> talks = domain.getTalks().stream()
-                .map(talk -> toTalkAssignment(talk, timeslots))
+                .map(talk -> talkFactory.create(talk, timeslots))
                 .toList();
 
         return new ConferenceSolution(talks, timeslots);
+    }
+
+    /**
+     * Turns a domain talk into a solver {@link TalkAssignment}, given the timeslot list of the same
+     * solution. The only thing that differs between {@link #toSolver} and {@link #toAssignedSolver}
+     * is how the initial timeslot is chosen, so the rest of the mapping is captured here once.
+     */
+    @FunctionalInterface
+    private interface TalkAssignmentFactory {
+        TalkAssignment create(Talk talk, List<SolverTimeslot> timeslots);
     }
 
     /**
@@ -115,8 +153,27 @@ public final class ConferenceSolutionMapper {
                 timeslot.flipchartAvailable());
     }
 
+    /**
+     * Unsolved mapping: the initial timeslot is the pin derived from the presets (or {@code null}),
+     * so only a pinned talk starts assigned.
+     */
     private static TalkAssignment toTalkAssignment(final Talk talk, final List<SolverTimeslot> timeslots) {
         final SolverTimeslot pinnedTimeslot = matchPreset(talk, timeslots);
+        return buildAssignment(talk, timeslots, pinnedTimeslot, pinnedTimeslot != null);
+    }
+
+    /**
+     * Assigned mapping: the initial timeslot is seeded from {@code talk.timeslot()} (matched by id),
+     * so a saved plan is reproduced as-is, while {@code isPinned()} still comes from the presets.
+     */
+    private static TalkAssignment toAssignedTalkAssignment(final Talk talk, final List<SolverTimeslot> timeslots) {
+        final boolean pinned = matchPreset(talk, timeslots) != null;
+        final SolverTimeslot seededTimeslot = matchTimeslotById(talk.timeslot(), timeslots);
+        return buildAssignment(talk, timeslots, seededTimeslot, pinned);
+    }
+
+    private static TalkAssignment buildAssignment(final Talk talk, final List<SolverTimeslot> timeslots,
+                                                  final SolverTimeslot timeslot, final boolean pinned) {
         return new TalkAssignment(
                 talk.id(),
                 talk.title(),
@@ -124,10 +181,26 @@ public final class ConferenceSolutionMapper {
                 talk.beamerRequired(),
                 talk.flipchartRequired(),
                 talk.favorites(),
-                pinnedTimeslot != null,
-                pinnedTimeslot,
+                pinned,
+                timeslot,
                 talk.timePreset(),
                 resolveRoomPreset(talk, timeslots));
+    }
+
+    /**
+     * Matches an already-assigned domain timeslot to the corresponding solver timeslot by id.
+     *
+     * @return the matching {@link SolverTimeslot}, or {@code null} when the talk carries no timeslot
+     * (it stays unassigned) or none in the list shares its id
+     */
+    private static SolverTimeslot matchTimeslotById(final Timeslot timeslot, final List<SolverTimeslot> timeslots) {
+        if (timeslot == null) {
+            return null;
+        }
+        return timeslots.stream()
+                .filter(candidate -> candidate.getId() == timeslot.id())
+                .findFirst()
+                .orElse(null);
     }
 
     /**
