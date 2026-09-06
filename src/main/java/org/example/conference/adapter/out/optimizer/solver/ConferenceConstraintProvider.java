@@ -1,6 +1,6 @@
 package org.example.conference.adapter.out.optimizer.solver;
 
-import ai.timefold.solver.core.api.score.buildin.hardmediumsoft.HardMediumSoftScore;
+import ai.timefold.solver.core.api.score.HardMediumSoftScore;
 import ai.timefold.solver.core.api.score.stream.Constraint;
 import ai.timefold.solver.core.api.score.stream.ConstraintFactory;
 import ai.timefold.solver.core.api.score.stream.ConstraintProvider;
@@ -53,18 +53,14 @@ public class ConferenceConstraintProvider implements ConstraintProvider {
         return factory.forEach(TalkAssignment.class)
                 .filter(talk -> talk.isBeamerRequired() && !talk.getTimeslot().isBeamerAvailable())
                 .penalize(HardMediumSoftScore.ONE_HARD)
-                .asConstraintDescribed("Beamer required but not available", """
-                        A talk that requires a beamer must be scheduled in a room that has one. \
-                        Flat penalty of 1 hard point per violating talk.""", HARD);
+                .asConstraint("Beamer required but not available");
     }
 
     Constraint flipchartRequired(final ConstraintFactory factory) {
         return factory.forEach(TalkAssignment.class)
                 .filter(talk -> talk.isFlipchartRequired() && !talk.getTimeslot().isFlipchartAvailable())
                 .penalize(HardMediumSoftScore.ONE_HARD)
-                .asConstraintDescribed("Flipchart required but not available", """
-                        A talk that requires a flipchart must be scheduled in a room that has one. \
-                        Flat penalty of 1 hard point per violating talk.""", HARD);
+                .asConstraint("Flipchart required but not available");
     }
 
     Constraint roomCapacity(final ConstraintFactory factory) {
@@ -72,20 +68,14 @@ public class ConferenceConstraintProvider implements ConstraintProvider {
                 .filter(talk -> talk.getFavorites() > talk.getTimeslot().getSeats())
                 .penalize(HardMediumSoftScore.ONE_HARD,
                         talk -> talk.getFavorites() - talk.getTimeslot().getSeats())
-                .asConstraintDescribed("Room capacity exceeded", """
-                        The room must seat at least as many attendees as favorited the talk \
-                        (favorites model the expected attendance). The penalty scales with the \
-                        number of missing seats (favorites minus seats), so heavily oversubscribed \
-                        talks are corrected first.""", HARD);
+                .asConstraint("Room capacity exceeded");
     }
 
     Constraint timeslotConflict(final ConstraintFactory factory) {
         return factory.forEachUniquePair(TalkAssignment.class,
                         Joiners.equal(talk -> talk.getTimeslot().getId()))
                 .penalize(HardMediumSoftScore.ONE_HARD)
-                .asConstraintDescribed("Two talks in the same timeslot", """
-                        A timeslot is a room at a given time and can host at most one talk. \
-                        Flat penalty of 1 hard point per conflicting pair of talks.""", HARD);
+                .asConstraint("Two talks in the same timeslot");
     }
 
     Constraint speakerOverlap(final ConstraintFactory factory) {
@@ -93,10 +83,7 @@ public class ConferenceConstraintProvider implements ConstraintProvider {
                         Joiners.equal(TalkAssignment::getSpeaker))
                 .filter(ConferenceConstraintProvider::timeslotsOverlap)
                 .penalize(HardMediumSoftScore.ONE_HARD)
-                .asConstraintDescribed("Speaker double-booked in overlapping timeslots", """
-                        The same speaker must not hold two talks whose timeslots overlap in time. \
-                        The rooms may differ - only the time overlap matters. Flat penalty of \
-                        1 hard point per conflicting pair of talks.""", HARD);
+                .asConstraint("Speaker double-booked in overlapping timeslots");
     }
 
     private static boolean timeslotsOverlap(final TalkAssignment left, final TalkAssignment right) {
@@ -132,13 +119,7 @@ public class ConferenceConstraintProvider implements ConstraintProvider {
         return factory.forEach(TalkAssignment.class)
                 .filter(ConferenceConstraintProvider::hasUnmetPreset)
                 .penalize(HardMediumSoftScore.ONE_HARD, ConferenceConstraintProvider::unmetPresetCount)
-                .asConstraintDescribed("Talk not at its requested start time or room", """
-                        A talk may request a specific start time and/or a specific room. When it \
-                        does, it must be scheduled in a timeslot that matches every request it \
-                        made; the parts it did not request are still chosen by the solver. A \
-                        requested room that matches no room in the conference is ignored. The \
-                        penalty is the number of unmet requests per talk: 1 hard point for a wrong \
-                        start time, 1 for a wrong room, so 2 when both are wrong.""", HARD);
+                .asConstraint("Talk not at its requested start time or room");
     }
 
     private static boolean hasUnmetPreset(final TalkAssignment talk) {
@@ -171,11 +152,7 @@ public class ConferenceConstraintProvider implements ConstraintProvider {
                 .filter(talk -> talk.getTimeslot().getSeats() >= talk.getFavorites())
                 .penalize(HardMediumSoftScore.ONE_SOFT,
                         talk -> talk.getTimeslot().getSeats() - talk.getFavorites())
-                .asConstraintDescribed("Minimize wasted seats", """
-                        Prefer rooms that fit the audience closely. The penalty scales with the \
-                        number of empty seats (room seats minus favorites), so large rooms are not \
-                        wasted on small talks. Only applies when the room is big enough - otherwise \
-                        "Room capacity exceeded" applies instead.""", SOFT);
+                .asConstraint("Minimize wasted seats");
     }
 
     /**
@@ -201,11 +178,6 @@ public class ConferenceConstraintProvider implements ConstraintProvider {
         return factory.forEachIncludingUnassigned(TalkAssignment.class)
                 .filter(talk -> talk.getTimeslot() == null)
                 .penalize(HardMediumSoftScore.ONE_MEDIUM, TalkAssignment::getFavorites)
-                .asConstraintDescribed("Talk left unscheduled", """
-                        When the conference is over-booked, a talk may be left without a timeslot \
-                        instead of double-booking an occupied one. This is a medium-level penalty, \
-                        above wasted-seat preferences, so a talk is only ever dropped when no slot \
-                        is free. The penalty equals the talk's favorites, so the least-wanted talk \
-                        is the one dropped.""", MEDIUM);
+                .asConstraint("Talk left unscheduled");
     }
 }
