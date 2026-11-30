@@ -35,7 +35,7 @@
         <flyway.version>12.0.0</flyway.version>
         <flyway-sqlserver.version>12.11.0</flyway-sqlserver.version>
         <mssql-jdbc.version>13.4.0.jre11</mssql-jdbc.version>
-        <springdoc-openapi-starter-webmvc-ui.version>3.0.3</springdoc-openapi-starter-webmvc-ui.version>
+        <springdoc-openapi-starter-webmvc-ui.version>3.1.0</springdoc-openapi-starter-webmvc-ui.version>
         <native-maven-plugin.version>1.1.7</native-maven-plugin.version>
     </properties>
 
