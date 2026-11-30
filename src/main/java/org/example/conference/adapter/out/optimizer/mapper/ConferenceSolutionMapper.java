@@ -1,7 +1,8 @@
 package org.example.conference.adapter.out.optimizer.mapper;
 
-import ai.timefold.solver.core.api.score.ScoreExplanation;
-import ai.timefold.solver.core.api.score.buildin.hardmediumsoft.HardMediumSoftScore;
+import ai.timefold.solver.core.api.score.HardMediumSoftScore;
+import ai.timefold.solver.core.api.score.analysis.ConstraintAnalysis;
+import ai.timefold.solver.core.api.score.analysis.ScoreAnalysis;
 import ai.timefold.solver.core.api.score.constraint.ConstraintMatchTotal;
 import ai.timefold.solver.core.api.score.constraint.Indictment;
 import org.example.conference.adapter.out.optimizer.solver.ConferenceSolution;
@@ -24,8 +25,8 @@ import java.util.stream.Collectors;
  */
 public final class ConferenceSolutionMapper {
 
-    private static final Comparator<ConstraintMatch> BY_CONSTRAINT_NAME =
-            Comparator.comparing(ConstraintMatch::constraintName);
+    private static final Comparator<ConstraintAnalysis<?>> BY_CONSTRAINT_NAME =
+            Comparator.comparing(ConstraintAnalysis::constraintId);
 
     private ConferenceSolutionMapper() {
     }
@@ -91,7 +92,7 @@ public final class ConferenceSolutionMapper {
      */
     public static PlanningSolution toDomain(final ConferenceSolution solved,
                                             final PlanningSolution original,
-                                            final ScoreExplanation<ConferenceSolution, HardMediumSoftScore> explanation) {
+                                            final ScoreAnalysis<HardMediumSoftScore> explanation) {
         final Map<Long, Talk> originalTalks = original.getTalks().stream()
                 .collect(Collectors.toMap(Talk::id, Function.identity()));
         final Map<Long, Timeslot> originalTimeslots = original.getTimeslots().stream()
@@ -103,8 +104,8 @@ public final class ConferenceSolutionMapper {
                 .toList();
 
         final Score solutionScore = toScore(explanation.getScore());
-        final List<ConstraintMatch> solutionMatches = explanation.getConstraintMatchTotalMap().values().stream()
-                .map(ConferenceSolutionMapper::toConstraintMatch)
+        final List<ConstraintMatch> solutionMatches = explanation.constraintMap().values().stream()
+                .map(ca -> ca.matches())
                 .sorted(BY_CONSTRAINT_NAME)
                 .toList();
 
@@ -292,5 +293,15 @@ public final class ConferenceSolutionMapper {
                 total.getScore().hardScore(),
                 total.getScore().mediumScore(),
                 total.getScore().softScore());
+    }
+
+    /**
+     * Turns a domain talk into a solver {@link TalkAssignment}, given the timeslot list of the same
+     * solution. The only thing that differs between {@link #toSolver} and {@link #toAssignedSolver}
+     * is how the initial timeslot is chosen, so the rest of the mapping is captured here once.
+     */
+    @FunctionalInterface
+    private interface TalkAssignmentFactory {
+        TalkAssignment create(Talk talk, List<SolverTimeslot> timeslots);
     }
 }

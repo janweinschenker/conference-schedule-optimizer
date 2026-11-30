@@ -1,7 +1,7 @@
 package org.example.conference.adapter.out.optimizer;
 
-import ai.timefold.solver.core.api.score.ScoreExplanation;
-import ai.timefold.solver.core.api.score.buildin.hardmediumsoft.HardMediumSoftScore;
+import ai.timefold.solver.core.api.score.HardMediumSoftScore;
+import ai.timefold.solver.core.api.score.analysis.ScoreAnalysis;
 import ai.timefold.solver.core.api.solver.SolutionManager;
 import ai.timefold.solver.core.api.solver.Solver;
 import ai.timefold.solver.core.api.solver.SolverFactory;
@@ -59,8 +59,8 @@ public class OptimizerOutAdapter implements OptimizerOutPort {
         final Solver<ConferenceSolution> solver = solverFactory.buildSolver();
         final ConferenceSolution solved = solver.solve(problem);
 
-        final ScoreExplanation<ConferenceSolution, HardMediumSoftScore> explanation = solutionManager.explain(solved);
-        log.info("Solved conference schedule with score {}", explanation.getScore());
+        final ScoreAnalysis<HardMediumSoftScore> explanation = solutionManager.analyze(solved);
+        log.info("Solved conference schedule with score {}", explanation.score());
 
         return ConferenceSolutionMapper.toDomain(solved, unsolved, explanation);
     }
