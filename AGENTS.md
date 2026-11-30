@@ -1,121 +1,158 @@
 # AGENTS.md — Conference Schedule Optimizer
 
-Guidance for AI agents working in this repository. For project background and the talk narrative,
-see `README.md`; this file is the **operational contract** for making changes.
+Instructions for coding agents working in this repository. `README.md` explains the project and the
+conference-talk narrative; this file covers how to make changes safely. When the two disagree, the
+code is the source of truth — please fix whichever document is stale.
 
-## What this is
+## Project at a glance
 
-A Spring Boot 4 / Java 25 app that assigns conference **talks** to **timeslots** with a
-[Timefold](https://timefold.ai) constraint solver, and exposes **explainable** results (scores +
-constraint matches) over REST. Blocking JPA on **SQL Server**. Hexagonal architecture. Package root
-`org.example.conference`.
+A Spring Boot 4.2 / Java 25 application that assigns conference **talks** to **timeslots** with the
+[Timefold](https://timefold.ai) solver and makes the result **explainable**:
 
-> Planned but not yet built: an **MCP server + Spring AI** layer for explanation, weight-tuning and
-> scenario planning. Keep new code friendly to that direction.
+- Scores and constraint matches are persisted per solution and per talk, and served over REST.
+- A Spring AI explainer (`/v1/explanation`, prompt in `src/main/resources/prompts/`) turns them into
+  natural-language explanations.
+- An MCP server (`adapter/in/mcp`, endpoint `/mcp`) lets AI agents inspect the schedule, explain
+  placements and run what-if scenarios (README §9).
+- Solver progress is pushed to the frontend via Server-Sent Events (README §6.1).
 
-## Golden rules
+Persistence is blocking Spring Data JPA on SQL Server with Flyway. Package root:
+`org.example.conference`. The frontend lives in the sibling repo
+`../conference-schedule-optimizer-frontend`.
 
-1. **Hexagonal boundaries are mandatory.**
-   - `application/` must **never** import from `adapter/`.
-   - `adapter/in/*` depends only on `port/in` interfaces (never on use-case impls).
-   - `adapter/out/*` implements `port/out` interfaces.
-   - **All mapping happens in adapters** (MapStruct). The application core stays framework-free.
-   - Domain objects are **never** used as JPA entities or HTTP DTOs.
-2. **The REST API is contract-first and the spec is a git submodule.**
-   `src/main/resources/openapi` → repo `conference-schedule-optimizer-api`. To change the API, edit
-   `api.yaml` in the submodule, then rebuild so `openapi-generator` regenerates
-   `org.example.conference.api.*`. Never hand-edit generated sources. Run
-   `git submodule update --init` after cloning.
-3. **Do not commit generated code.** API models/interfaces and MapStruct impls are build outputs
-   under `target/`.
-4. **Always make a plan before implementing and get approval before writing code** (see the user's
-   global workflow). Prefer the architect → test-writer → developer → reviewer pipeline for
-   features, new integrations, architectural changes, or changes spanning 3+ source files.
+## Architecture rules
+
+The codebase is hexagonal. These boundaries keep the solver and AI layers swappable and keep the
+core testable without Spring, so please preserve them:
+
+- `application/` depends only on `domain/` and its own ports — never on `adapter/` or
+  `infrastructure/`. Spring usage there is limited to `@Service`, `@Transactional` and `@Async`;
+  keep it that way.
+- Inbound adapters (`adapter/in/*`) call `application/port/in` interfaces, not use-case classes.
+- Outbound adapters (`adapter/out/*`) implement `application/port/out` interfaces.
+- Mapping between domain objects, JPA entities, API models and Timefold planning classes happens in
+  adapters, using MapStruct. Domain objects are never JPA entities, HTTP DTOs or Timefold
+  `@PlanningEntity` classes.
+- Timefold-specific code (including its internal `impl` classes) stays inside
+  `adapter/out/optimizer`.
 
 ## Layout
 
 ```
-domain/                     Plain Java (records or Lombok POJOs); no framework/persistence/HTTP annotations
-application/port/in|out     Use-case + outbound port interfaces
-application/usecase         Use-case impls (no framework imports)
-application/workflow        PlanningSolutionWorkflow — orchestrates optimize + persist (@Async)
-adapter/in/restpreset       Preset CRUD REST (+ mapper/)
-adapter/in/restplanning     Planning-solution REST (+ mapper/)
-adapter/out/optimizer       Timefold adapter; solver/ holds the @PlanningEntity/@PlanningSolution + constraints
-adapter/out/preset          JPA persistence for presets (entity/, mapper/)
-adapter/out/planning        JPA persistence for planning solutions (entity/, mapper/)
-infrastructure/             JpaConfig, BaseEntity (auditing), common mapper config
+domain/                       Records / Lombok POJOs; no framework annotations
+application/port/in|out       Inbound use-case ports, outbound ports
+application/usecase           Use cases: planning, presets, pinning, scenarios, explain
+application/workflow          PlanningSolutionWorkflow — async optimise + persist + publish event
+adapter/in/restpreset         Preset CRUD REST
+adapter/in/restplanning       Planning-solution REST
+adapter/in/restexplain        AI explanation REST
+adapter/in/sse                SSE endpoint + emitter registry (not in the OpenAPI spec)
+adapter/in/mcp                Spring AI MCP server tools (reuses in-ports; no business logic)
+adapter/out/optimizer         Timefold adapter + constraint catalogue; solver/ holds the
+                              planning model, solver config and ConferenceConstraintProvider
+adapter/out/explainer         Spring AI chat-model adapter + solution renderer
+adapter/out/events            Spring ApplicationEvent publisher
+adapter/out/preset|planning   JPA persistence (entity/, mapper/)
+infrastructure/               Async, JPA auditing, AI and GraalVM native configuration
 ```
 
-## Naming conventions
-
-| Kind | Convention | Example |
-|---|---|---|
-| Domain object | no suffix | `Talk`, `Timeslot`, `PlanningSolution` |
-| User preset | `*Preset` | `TalkPreset`, `TimeslotPreset` |
-| JPA entity | `*Entity` | `TalkPresetEntity` |
-| REST payload | `*ViewModel` / `*Request` | `TalkPresetViewModel`, `TalkPresetRequest` |
-| Inbound adapter | `*RestInAdapter` | `PresetRestInAdapter` |
-| Outbound adapter | `*OutAdapter` | `OptimizerOutAdapter` |
-| Inbound port | `*InPort` | `PlanningUsecaseInPort` |
-| Outbound port | `*OutPort` | `OptimizerOutPort` |
-| MapStruct mapper | `*Mapper` | `PresetEntityMapper` |
-
-## Build, run, test
+## Commands
 
 ```bash
-git submodule update --init      # required: fetch the OpenAPI spec
-mvn clean verify                 # build + all tests (regenerates API + MapStruct sources)
-mvn spring-boot:run              # run on :8080; Swagger UI at /swagger-ui/index.html
-mvn -o test -Dtest=ClassName             # single test class (offline)
-mvn -o test -Dtest=ClassName#method      # single test method
+git submodule update --init            # once after cloning: fetches the OpenAPI spec
+mvn clean verify                       # full build + all tests (regenerates API + MapStruct code)
+mvn -o test -Dtest=ClassName           # one test class (offline)
+mvn -o test -Dtest=ClassName#method    # one test method
+mvn spring-boot:run                    # app on :8080, Swagger UI at /swagger-ui/index.html
+mvn -Pnative package                   # GraalVM native image (needs a GraalVM JDK 25)
 ```
 
-- Requires **Java 25**. A reachable **SQL Server** is needed to run the app (config via
-  `application.yml` / `.env`); Flyway migrates on startup.
-- Run the **smallest** test that covers your change; escalate to `mvn clean verify` only when needed.
+Use JDK 25 (`export JAVA_HOME=$(/usr/libexec/java_home -v 25)` on macOS). JDK 27 fails inside
+the Lombok annotation processor with `ExceptionInInitializerError: ...EndPosTable`. Running the app
+needs a reachable SQL Server and an OpenAI key; configuration is described in README §8.
 
-## Coding style
+## Conventions
 
-- Prefer **records** for domain types; existing Lombok POJOs (`@Data`) are acceptable where already
-  used. No JPA/Jackson/HTTP annotations in `domain/`.
-- Variables `final` unless reassigned. Keep methods small; extract non-trivial logic out of lambdas.
-- Timefold constraints live only in `ConferenceConstraintProvider`; use `HardSoftScore`. Give every
-  constraint a clear `.asConstraint("Human readable name")` — these names surface in the UI and in
-  the (future) AI explanations, so keep them descriptive and stable.
+**Naming**
+
+| Kind | Pattern | Example |
+|---|---|---|
+| Domain object | no suffix | `Talk`, `Timeslot`, `PlanningSolution` |
+| User preset | `*Preset` | `TalkPreset` |
+| JPA entity | `*Entity` | `TalkPresetEntity` |
+| REST payload | `*ViewModel` / `*Request` | `TalkPresetViewModel` |
+| Inbound adapter | `*RestInAdapter` | `PresetRestInAdapter` |
+| Outbound adapter | `*OutAdapter` | `OptimizerOutAdapter` |
+| Ports | `*InPort` / `*OutPort` | `PlanningUsecaseInPort`, `OptimizerOutPort` |
+| MapStruct mapper | `*Mapper` | `PresetEntityMapper` |
+
+**Code**
+
+- Prefer records for new domain types; existing `@Data` POJOs are fine where already used.
+- Make variables `final` unless reassigned; keep methods small and move non-trivial lambda bodies
+  into named methods.
 - Comment only what needs clarification.
+- Keep changes scoped to the request. Don't add abstractions, configurability or refactors that
+  weren't asked for; mention worthwhile follow-ups instead.
 
-## Testing conventions
+**Tests**
 
-- System under test is named `sut`; structure `// given` / `// when` / `// then`.
-- `@ExtendWith(MockitoExtension.class)` with `@Mock` / `@InjectMocks`; `@DisplayName` for readability.
-- Test naming: `methodName_shouldExpectedBehaviorWhenCondition`.
-- **No** `LocalDate.now()` / `LocalDateTime.now()` in tests — use fixed values.
+- Name the system under test `sut`; structure each test with `// given`, `// when`, `// then`.
+- Unit tests use `@ExtendWith(MockitoExtension.class)` with `@Mock` / `@InjectMocks`, plus
+  `@DisplayName`.
+- Method names follow `methodName_shouldExpectedBehaviorWhenCondition`.
+- Use fixed dates and times instead of `LocalDate.now()` / `LocalDateTime.now()` so tests are
+  deterministic.
 - Integration tests use the `*IT.java` suffix.
-- When you add a field to a domain record, update its **positional constructor** call sites,
-  including test fixtures (e.g. `PresetEntityMapperTest`, `PresetRestInAdapterTest`), and assert the
-  new field maps through every layer.
 
-## Common change recipes
+## Working in this repo
 
-- **Add/rename an API endpoint or field:** edit the submodule `api.yaml` → rebuild → implement in the
-  matching `*RestInAdapter` + mapper → use-case → out-adapter. Mirror the change in the frontend
-  (`../conference-schedule-optimizer-frontend`): copy `api.yaml` and run `npm run generate:api`.
-- **Add a persisted field:** update domain record, `*Entity`, the relevant MapStruct mapper (remove
-  any `@Mapping(ignore=true)` if it should now map), a **new Flyway migration**
-  (`V1_0_x__*.sql`, SQL Server dialect with `GO` separators), and the `*ViewModel`/`*Request` +
-  `api.yaml` if it is exposed. (Reference: how `favorites` was threaded end-to-end.)
-- **Add/adjust a constraint:** edit `ConferenceConstraintProvider`; add a solver test asserting the
-  score/feasibility effect.
+For anything beyond a small, local fix, outline a short plan and get approval before writing code.
+
+### Change recipes
+
+- **API endpoint or field.** The REST API is contract-first: the spec is the git submodule
+  `src/main/resources/openapi` (repo `conference-schedule-optimizer-api`). Edit its `api.yaml`,
+  rebuild so `openapi-generator` regenerates `org.example.conference.api.*`, then implement in the
+  `*RestInAdapter` + mapper → use case → out-adapter. Mirror the change in the frontend: copy
+  `api.yaml` there and run `npm run generate:api`. Generated sources live in `target/`; edit the
+  spec, not the generated code.
+- **Persisted field.** Update the domain record, the `*Entity`, the MapStruct mapper (drop any
+  `@Mapping(ignore = true)` that should now map), and add a new Flyway migration
+  `src/main/resources/db/migration/V1_0_<n>__<name>.sql`. Update `*ViewModel` / `*Request` and
+  `api.yaml` if the field is exposed. Fix every positional constructor call of the record, including
+  test fixtures such as `PresetEntityMapperTest` and `PresetRestInAdapterTest`, and assert the
+  field maps through every layer. The `favorites` field is a good end-to-end reference.
+- **Constraint.** Constraints live only in `ConferenceConstraintProvider` and use
+  `HardMediumSoftScore`. Declare each with `.asConstraintDescribed("Stable human-readable name",
+  description)`: the name and description feed the UI, the explain prompt and the MCP
+  `listConstraints` tool via Timefold's constraint meta model, and the source file itself is shipped
+  to the AI as context (README §4.1). Pick the score level by meaning (README §4.2) rather than
+  inventing weights. Add a `ConstraintVerifier` test and update the expected list in
+  `TimefoldConstraintCatalogOutAdapterTest`.
+- **New classpath resource read at runtime** (prompt, template, etc.). Register it in
+  `NativeConfiguration` runtime hints and in
+  `src/main/resources/META-INF/native-image/.../reachability-metadata.json`; otherwise it silently
+  goes missing in the native image.
+
+### Definition of done
+
+1. The smallest relevant test passes; run `mvn clean verify` when you touched the build, the API
+   spec, mappers or more than one layer.
+2. No generated code (`target/`, `org.example.conference.api.*`, MapStruct impls) is committed.
+3. `README.md` and this file still describe reality for anything you changed.
 
 ## Gotchas
 
-- Migrations are **SQL Server–specific** (`GO`, `DATETIMEOFFSET`, `BIT`, sequence defaults). Don't
-  write H2/Postgres syntax.
-- Weights are currently **fixed** (`ONE_HARD` / `ONE_SOFT`). Making them configurable is a planned
-  feature — don't assume tunable weights exist yet.
-- This project is **blocking JPA**, not reactive — no `Mono`/`Flux`, no `.block()` concerns here.
-- The Timefold **Spring Boot starter** is not yet Spring Boot 4 compatible; only
-  `timefold-solver-core` is used, so the `SolverFactory`/`Solver` are wired manually in the optimizer
-  adapter rather than auto-configured.
-```
+- **SQL Server dialect.** Migrations use `GO` separators, `DATETIMEOFFSET`, `BIT` and sequence
+  defaults; H2/Postgres syntax won't run.
+- **Blocking, not reactive.** This is Spring MVC + JPA; don't introduce `Mono`/`Flux`.
+- **No Timefold Spring Boot starter.** It isn't Spring Boot 4 compatible yet, so only
+  `timefold-solver-core` is used and the `SolverFactory` is wired manually
+  (`ConferenceSolverConfig`).
+- **Constraint source resource.** The Maven build copies `ConferenceConstraintProvider.java` to
+  `classpath:constraints/`. IntelliJ's own builder doesn't, and it shares `target/classes` with
+  Maven; if `TimefoldConstraintCatalogOutAdapterTest.getConstraintSource_*` fails with an empty
+  string, rebuild with `mvn clean verify` or delegate IDE builds to Maven.
+- **`.env` is a properties file**, imported via `spring.config.import`. Only keys referenced by an
+  exact `${...}` placeholder in `application.yml` take effect (README §8). Never commit it.
