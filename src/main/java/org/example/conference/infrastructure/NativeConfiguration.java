@@ -28,6 +28,7 @@ public class NativeConfiguration {
     public static final String FACTORY_DATA = "CGLIB$FACTORY_DATA";
     public static final String CALLBACK_FILTER = "CGLIB$CALLBACK_FILTER";
     public static final String PROMPTS = "prompts/**/*";
+    public static final String CONSTRAINT_SOURCE = "constraints/ConferenceConstraintProvider.java";
 
     @Bean
     ClientHttpRequestInterceptor interceptor() {
@@ -42,7 +43,8 @@ public class NativeConfiguration {
         @Override
         public void registerHints(RuntimeHints hints, ClassLoader classLoader) {
             hints.resources()
-                    .registerPattern(PROMPTS);
+                    .registerPattern(PROMPTS)
+                    .registerPattern(CONSTRAINT_SOURCE);
             hints.reflection().registerType(TypeReference.of(SPRING_WEB_PROVIDER),
                     builder -> builder.withField(FACTORY_DATA));
 
